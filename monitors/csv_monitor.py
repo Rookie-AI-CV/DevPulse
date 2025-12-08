@@ -19,15 +19,28 @@ _last_csv_hash = None
 _last_row_count = 0
 
 
-def csv_monitoring_thread(socketio: SocketIO):
+def csv_monitoring_thread(socketio: SocketIO, stop_event=None):
     """CSV 监控线程，定期全量读取 CSV 文件并绘制曲线"""
-    if not CSV_PATH or not os.path.exists(CSV_PATH):
-        return
+    from utils.config import CSV_PATH, reload_config
     
     # 定期全量读取CSV文件
     global _last_csv_hash, _last_row_count
     
     while True:
+        # 检查停止标志
+        if stop_event and stop_event.is_set():
+            break
+        
+        # 动态重新加载配置
+        reload_config()
+        from utils.config import CSV_PATH
+        
+        if not CSV_PATH or not os.path.exists(CSV_PATH):
+            # 检查停止标志
+            if stop_event and stop_event.is_set():
+                break
+            time.sleep(5)
+            continue
         try:
             # 读取文件内容用于检测变化
             with open(CSV_PATH, 'r', encoding='utf-8', errors='ignore') as f:
@@ -48,6 +61,8 @@ def csv_monitoring_thread(socketio: SocketIO):
             # 检查内容是否变化
             if current_hash == _last_csv_hash and current_row_count == _last_row_count:
                 # 内容没有变化，跳过发送
+                if stop_event and stop_event.is_set():
+                    break
                 time.sleep(5)
                 continue
             
@@ -63,6 +78,8 @@ def csv_monitoring_thread(socketio: SocketIO):
             with open(CSV_PATH, 'r', encoding='utf-8', errors='ignore') as f:
                 reader = csv.DictReader(f)
                 if not reader.fieldnames:
+                    if stop_event and stop_event.is_set():
+                        break
                     time.sleep(5)  # 如果文件为空，等待5秒后重试
                     continue
                 
@@ -86,6 +103,8 @@ def csv_monitoring_thread(socketio: SocketIO):
                         'batch_size': BATCH_SIZE_VALUE,
                         'csv_path': CSV_PATH
                     })
+                    if stop_event and stop_event.is_set():
+                        break
                     time.sleep(5)  # 等待5秒后重试
                     continue
                 else:
@@ -151,6 +170,10 @@ def csv_monitoring_thread(socketio: SocketIO):
         except Exception as e:
             socketio.emit('csv_error', {'error': f'CSV 读取失败: {str(e)}'})
             # 错误日志保留，但减少输出频率
+        
+        # 检查停止标志（在sleep前）
+        if stop_event and stop_event.is_set():
+            break
         
         # 定期刷新（每5秒读取一次）
         time.sleep(5)

@@ -1349,8 +1349,10 @@
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    alert('配置已保存！\n\n注意：需要重启应用才能应用新配置。');
+                    alert('配置已保存并立即生效！');
                     closeSettings();
+                    // 刷新页面以显示新的路径
+                    location.reload();
                 } else {
                     alert('保存失败: ' + (data.error || '未知错误'));
                 }

@@ -47,11 +47,18 @@ def set_config_value(key, value):
     return save_config(config)
 
 
-# 日志文件路径（优先环境变量，其次配置文件）
-LOG_PATH = get_config_value('LOG_PATH', '')
+# 日志文件路径（优先环境变量，其次配置文件，最后默认值）
+LOG_PATH = get_config_value('LOG_PATH', '/root/job.log')
 
-# CSV 文件路径（优先环境变量，其次配置文件）
-CSV_PATH = get_config_value('CSV_PATH', '')
+# CSV 文件路径（优先环境变量，其次配置文件，最后默认值）
+CSV_PATH = get_config_value('CSV_PATH', '/root/autodl-tmp/output/results.csv')
+
+
+def reload_config():
+    """重新加载配置（用于动态更新）"""
+    global LOG_PATH, CSV_PATH
+    LOG_PATH = get_config_value('LOG_PATH', '/root/job.log')
+    CSV_PATH = get_config_value('CSV_PATH', '/root/autodl-tmp/output/results.csv')
 
 # BATCH_SIZE 环境变量（用于X轴）
 BATCH_SIZE = os.getenv('BATCH_SIZE', '1')

@@ -135,13 +135,13 @@ def get_config():
 
 @api_bp.route('/config', methods=['POST'])
 def set_config():
-    """设置配置"""
+    """设置配置并立即生效"""
     try:
         data = request.get_json()
         log_path = data.get('log_path', '').strip()
         csv_path = data.get('csv_path', '').strip()
         
-        # 验证路径（如果提供）
+        # 验证路径（如果提供且不为空）
         if log_path and not os.path.exists(log_path):
             return jsonify({'error': f'日志文件不存在: {log_path}'}), 400
         
@@ -155,9 +155,24 @@ def set_config():
         if 'csv_path' in data:
             set_config_value('CSV_PATH', csv_path)
         
+        # 立即重启监控线程
+        try:
+            # 使用延迟导入避免循环导入
+            import sys
+            import importlib
+            if 'app' in sys.modules:
+                app_module = sys.modules['app']
+                if hasattr(app_module, 'start_log_monitoring') and 'log_path' in data:
+                    app_module.start_log_monitoring()
+                if hasattr(app_module, 'start_csv_monitoring') and 'csv_path' in data:
+                    app_module.start_csv_monitoring()
+        except Exception as e:
+            # 如果重启线程失败，仍然返回成功（配置已保存）
+            pass
+        
         return jsonify({
             'success': True,
-            'message': '配置已保存，请重启应用以应用新配置'
+            'message': '配置已保存并立即生效'
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 500

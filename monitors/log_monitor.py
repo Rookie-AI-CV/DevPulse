@@ -6,13 +6,24 @@ from utils.ansi_converter import ansi_to_html
 from utils.config import LOG_PATH
 
 
-def log_monitoring_thread(socketio: SocketIO):
+def log_monitoring_thread(socketio: SocketIO, stop_event=None):
     """日志监控线程，定期读取日志文件"""
-    if not LOG_PATH or not os.path.exists(LOG_PATH):
-        return
+    from utils.config import LOG_PATH, reload_config
     
     last_position = 0
     while True:
+        # 检查停止标志
+        if stop_event and stop_event.is_set():
+            break
+        
+        # 动态重新加载配置
+        reload_config()
+        from utils.config import LOG_PATH
+        
+        if not LOG_PATH or not os.path.exists(LOG_PATH):
+            time.sleep(0.5)
+            continue
+        
         try:
             with open(LOG_PATH, 'r', encoding='utf-8', errors='ignore') as f:
                 f.seek(last_position)
@@ -26,6 +37,10 @@ def log_monitoring_thread(socketio: SocketIO):
                         socketio.emit('log_line', {'line': html_line, 'raw_line': line.rstrip()})
         except Exception as e:
             socketio.emit('log_error', {'error': str(e)})
+        
+        # 检查停止标志（在sleep前）
+        if stop_event and stop_event.is_set():
+            break
         
         time.sleep(0.5)  # 每0.5秒检查一次
 
