@@ -44,4 +44,5 @@ if __name__ == '__main__':
         csv_thread_obj.start()
     
     # 启动 Flask 应用
-    socketio.run(app, host='0.0.0.0', port=6008, debug=True)
+    # 使用 eventlet 作为服务器（已在 requirements.txt 中安装）
+    socketio.run(app, host='0.0.0.0', port=6008, debug=True, allow_unsafe_werkzeug=True)
