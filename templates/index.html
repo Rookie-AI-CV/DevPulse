@@ -1034,168 +1034,208 @@
                     mainStatsGrid.parentNode.insertBefore(barChartsContainer, mainStatsGrid.nextSibling);
                 }
                 
-                // 销毁已存在的Chart.js实例
-                if (gpuBarCharts['allGpusBarChart']) {
-                    gpuBarCharts['allGpusBarChart'].destroy();
-                    delete gpuBarCharts['allGpusBarChart'];
-                }
-                if (gpuBarCharts['allGpusMemoryBarChart']) {
-                    gpuBarCharts['allGpusMemoryBarChart'].destroy();
-                    delete gpuBarCharts['allGpusMemoryBarChart'];
-                }
+                // 检查是否需要重建图表（GPU数量变化或图表不存在）
+                const needRebuild = !gpuBarCharts['allGpusBarChart'] || 
+                                    !gpuBarCharts['allGpusMemoryBarChart'] ||
+                                    !document.getElementById('allGpusBarChart') ||
+                                    !document.getElementById('allGpusMemoryBarChart');
                 
-                barChartsContainer.innerHTML = '';
-                
-                // GPU使用率柱状图
-                const gpuBarCard = document.createElement('div');
-                gpuBarCard.className = 'stat-card';
-                gpuBarCard.innerHTML = `
-                    <h3>GPU使用率</h3>
-                    <div style="height: 200px; position: relative;">
-                        <canvas id="allGpusBarChart"></canvas>
-                    </div>
-                `;
-                barChartsContainer.appendChild(gpuBarCard);
-                
-                // 显存使用量柱状图
-                const memoryBarCard = document.createElement('div');
-                memoryBarCard.className = 'stat-card';
-                memoryBarCard.innerHTML = `
-                    <h3>显存使用量</h3>
-                    <div style="height: 200px; position: relative;">
-                        <canvas id="allGpusMemoryBarChart"></canvas>
-                    </div>
-                `;
-                barChartsContainer.appendChild(memoryBarCard);
-                
-                // 保存gpus和gpuIds到闭包中，供setTimeout使用
-                const gpusForChart = gpus;
-                const gpuIdsForChart = gpuIds;
-                
-                // 创建或更新GPU使用率柱状图（延迟创建，确保DOM已渲染）
-                setTimeout(() => {
-                    const gpuBarCtx = document.getElementById('allGpusBarChart');
-                    if (gpuBarCtx) {
-                        const ctx = gpuBarCtx.getContext('2d');
-                        if (gpuBarCharts['allGpusBarChart']) {
-                            gpuBarCharts['allGpusBarChart'].destroy();
-                        }
-                        gpuBarCharts['allGpusBarChart'] = new Chart(ctx, {
-                        type: 'bar',
-                        data: {
-                            labels: gpuIdsForChart.map((id, index) => (index + 1) + '卡'),
-                            datasets: [{
-                                label: 'GPU使用率',
-                                data: gpuIdsForChart.map(id => {
-                                    const gpuIdStr = String(id);
-                                    const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
-                                    return gpuData ? gpuData.gpu : 0;
-                                }),
-                                backgroundColor: 'rgb(255, 206, 86)',
-                                borderColor: 'rgb(255, 206, 86)',
-                                borderWidth: 1
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            indexAxis: 'y',
-                            plugins: {
-                                legend: {
-                                    display: false
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: function(context) {
-                                            return '使用率: ' + context.parsed.x.toFixed(1) + '%';
-                                        }
-                                    }
-                                }
+                if (needRebuild) {
+                    // 销毁已存在的Chart.js实例
+                    if (gpuBarCharts['allGpusBarChart']) {
+                        gpuBarCharts['allGpusBarChart'].destroy();
+                        delete gpuBarCharts['allGpusBarChart'];
+                    }
+                    if (gpuBarCharts['allGpusMemoryBarChart']) {
+                        gpuBarCharts['allGpusMemoryBarChart'].destroy();
+                        delete gpuBarCharts['allGpusMemoryBarChart'];
+                    }
+                    
+                    barChartsContainer.innerHTML = '';
+                    
+                    // GPU使用率柱状图
+                    const gpuBarCard = document.createElement('div');
+                    gpuBarCard.className = 'stat-card';
+                    gpuBarCard.innerHTML = `
+                        <h3>GPU使用率</h3>
+                        <div style="height: 200px; position: relative;">
+                            <canvas id="allGpusBarChart"></canvas>
+                        </div>
+                    `;
+                    barChartsContainer.appendChild(gpuBarCard);
+                    
+                    // 显存使用量柱状图
+                    const memoryBarCard = document.createElement('div');
+                    memoryBarCard.className = 'stat-card';
+                    memoryBarCard.innerHTML = `
+                        <h3>显存使用量</h3>
+                        <div style="height: 200px; position: relative;">
+                            <canvas id="allGpusMemoryBarChart"></canvas>
+                        </div>
+                    `;
+                    barChartsContainer.appendChild(memoryBarCard);
+                    
+                    // 保存gpus和gpuIds到闭包中，供setTimeout使用
+                    const gpusForChart = gpus;
+                    const gpuIdsForChart = gpuIds;
+                    
+                    // 创建GPU使用率柱状图（延迟创建，确保DOM已渲染）
+                    setTimeout(() => {
+                        const gpuBarCtx = document.getElementById('allGpusBarChart');
+                        if (gpuBarCtx && !gpuBarCharts['allGpusBarChart']) {
+                            const ctx = gpuBarCtx.getContext('2d');
+                            gpuBarCharts['allGpusBarChart'] = new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: gpuIdsForChart.map((id, index) => (index + 1) + '卡'),
+                                datasets: [{
+                                    label: 'GPU使用率',
+                                    data: gpuIdsForChart.map(id => {
+                                        const gpuIdStr = String(id);
+                                        const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
+                                        return gpuData ? gpuData.gpu : 0;
+                                    }),
+                                    backgroundColor: 'rgb(255, 206, 86)',
+                                    borderColor: 'rgb(255, 206, 86)',
+                                    borderWidth: 1
+                                }]
                             },
-                            scales: {
-                                x: {
-                                    beginAtZero: true,
-                                    max: 100,
-                                    ticks: {
-                                        callback: function(value) {
-                                            return value + '%';
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                indexAxis: 'y',
+                                animation: {
+                                    duration: 500,
+                                    easing: 'easeInOutQuart'
+                                },
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    },
+                                    tooltip: {
+                                        callbacks: {
+                                            label: function(context) {
+                                                return '使用率: ' + context.parsed.x.toFixed(1) + '%';
+                                            }
                                         }
                                     }
                                 },
-                                y: {
-                                    ticks: {
-                                        callback: function(value, index) {
-                                            return (index + 1) + '卡';
+                                scales: {
+                                    x: {
+                                        beginAtZero: true,
+                                        max: 100,
+                                        ticks: {
+                                            callback: function(value) {
+                                                return value + '%';
+                                            }
+                                        }
+                                    },
+                                    y: {
+                                        ticks: {
+                                            callback: function(value, index) {
+                                                return (index + 1) + '卡';
+                                            }
                                         }
                                     }
                                 }
                             }
+                            });
                         }
-                        });
-                    }
-                }, 100);
-                
-                // 创建或更新显存使用量柱状图（延迟创建，确保DOM已渲染）
-                setTimeout(() => {
-                    const memoryBarCtx = document.getElementById('allGpusMemoryBarChart');
-                    if (memoryBarCtx) {
-                        const ctx = memoryBarCtx.getContext('2d');
-                        if (gpuBarCharts['allGpusMemoryBarChart']) {
-                            gpuBarCharts['allGpusMemoryBarChart'].destroy();
-                        }
-                        gpuBarCharts['allGpusMemoryBarChart'] = new Chart(ctx, {
-                        type: 'bar',
-                        data: {
-                            labels: gpuIdsForChart.map((id, index) => (index + 1) + '卡'),
-                            datasets: [{
-                                label: '显存使用量',
-                                data: gpuIdsForChart.map(id => {
-                                    const gpuIdStr = String(id);
-                                    const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
-                                    return gpuData ? gpuData.gpu_memory_used : 0;
-                                }),
-                                backgroundColor: 'rgb(153, 102, 255)',
-                                borderColor: 'rgb(153, 102, 255)',
-                                borderWidth: 1
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            indexAxis: 'y',
-                            plugins: {
-                                legend: {
-                                    display: false
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: function(context) {
-                                            return '使用量: ' + context.parsed.x.toFixed(2) + ' GB';
-                                        }
-                                    }
-                                }
+                    }, 100);
+                    
+                    // 创建显存使用量柱状图（延迟创建，确保DOM已渲染）
+                    setTimeout(() => {
+                        const memoryBarCtx = document.getElementById('allGpusMemoryBarChart');
+                        if (memoryBarCtx && !gpuBarCharts['allGpusMemoryBarChart']) {
+                            const ctx = memoryBarCtx.getContext('2d');
+                            gpuBarCharts['allGpusMemoryBarChart'] = new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: gpuIdsForChart.map((id, index) => (index + 1) + '卡'),
+                                datasets: [{
+                                    label: '显存使用量',
+                                    data: gpuIdsForChart.map(id => {
+                                        const gpuIdStr = String(id);
+                                        const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
+                                        return gpuData ? gpuData.gpu_memory_used : 0;
+                                    }),
+                                    backgroundColor: 'rgb(153, 102, 255)',
+                                    borderColor: 'rgb(153, 102, 255)',
+                                    borderWidth: 1
+                                }]
                             },
-                            scales: {
-                                x: {
-                                    beginAtZero: true,
-                                    ticks: {
-                                        callback: function(value) {
-                                            return value.toFixed(2) + ' GB';
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                indexAxis: 'y',
+                                animation: {
+                                    duration: 500,
+                                    easing: 'easeInOutQuart'
+                                },
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    },
+                                    tooltip: {
+                                        callbacks: {
+                                            label: function(context) {
+                                                return '使用量: ' + context.parsed.x.toFixed(2) + ' GB';
+                                            }
                                         }
                                     }
                                 },
-                                y: {
-                                    ticks: {
-                                        callback: function(value, index) {
-                                            return (index + 1) + '卡';
+                                scales: {
+                                    x: {
+                                        beginAtZero: true,
+                                        ticks: {
+                                            callback: function(value) {
+                                                return value.toFixed(2) + ' GB';
+                                            }
+                                        }
+                                    },
+                                    y: {
+                                        ticks: {
+                                            callback: function(value, index) {
+                                                return (index + 1) + '卡';
+                                            }
                                         }
                                     }
                                 }
                             }
+                            });
                         }
+                    }, 150);
+                } else {
+                    // 图表已存在，只更新数据（平滑更新）
+                    const gpusForChart = gpus;
+                    const gpuIdsForChart = gpuIds;
+                    
+                    // 更新GPU使用率柱状图数据
+                    if (gpuBarCharts['allGpusBarChart']) {
+                        const labels = gpuIdsForChart.map((id, index) => (index + 1) + '卡');
+                        const gpuData = gpuIdsForChart.map(id => {
+                            const gpuIdStr = String(id);
+                            const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
+                            return gpuData ? gpuData.gpu : 0;
                         });
+                        gpuBarCharts['allGpusBarChart'].data.labels = labels;
+                        gpuBarCharts['allGpusBarChart'].data.datasets[0].data = gpuData;
+                        gpuBarCharts['allGpusBarChart'].update('active');
                     }
-                }, 150);
+                    
+                    // 更新显存使用量柱状图数据
+                    if (gpuBarCharts['allGpusMemoryBarChart']) {
+                        const labels = gpuIdsForChart.map((id, index) => (index + 1) + '卡');
+                        const memoryData = gpuIdsForChart.map(id => {
+                            const gpuIdStr = String(id);
+                            const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
+                            return gpuData ? gpuData.gpu_memory_used : 0;
+                        });
+                        gpuBarCharts['allGpusMemoryBarChart'].data.labels = labels;
+                        gpuBarCharts['allGpusMemoryBarChart'].data.datasets[0].data = memoryData;
+                        gpuBarCharts['allGpusMemoryBarChart'].update('active');
+                    }
+                }
             } else {
                 // 单卡或没有GPU时，移除柱状图容器
                 const barChartsContainer = document.getElementById('gpuBarChartsContainer');
