@@ -246,7 +246,7 @@
 
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            grid-template-columns: repeat(2, 1fr);
             gap: 20px;
             margin-bottom: 20px;
         }
@@ -1003,7 +1003,7 @@
                 // GPU使用率柱状图
                 const gpuBarCard = document.createElement('div');
                 gpuBarCard.className = 'stat-card';
-                gpuBarCard.style.gridColumn = 'span 2'; // 占据两列
+                gpuBarCard.style.gridColumn = '1 / -1'; // 占据整行
                 gpuBarCard.innerHTML = `
                     <h3>GPU使用率</h3>
                     <div style="height: 200px; position: relative;">
@@ -1015,7 +1015,7 @@
                 // 显存使用量柱状图
                 const memoryBarCard = document.createElement('div');
                 memoryBarCard.className = 'stat-card';
-                memoryBarCard.style.gridColumn = 'span 2'; // 占据两列
+                memoryBarCard.style.gridColumn = '1 / -1'; // 占据整行
                 memoryBarCard.innerHTML = `
                     <h3>显存使用量</h3>
                     <div style="height: 200px; position: relative;">
