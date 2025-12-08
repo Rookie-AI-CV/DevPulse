@@ -13,7 +13,8 @@ from routes.websocket_routes import register_websocket_handlers
 # 创建 Flask 应用
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'devpulse-secret-key'
-socketio = SocketIO(app, cors_allowed_origins="*")
+# 使用 async_mode='threading' 避免与 Werkzeug 的冲突
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading')
 
 # 注册蓝图
 app.register_blueprint(api_bp, url_prefix='/api')

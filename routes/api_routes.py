@@ -155,20 +155,25 @@ def set_config():
         if 'csv_path' in data:
             set_config_value('CSV_PATH', csv_path)
         
-        # 立即重启监控线程
-        try:
-            # 使用延迟导入避免循环导入
-            import sys
-            import importlib
-            if 'app' in sys.modules:
-                app_module = sys.modules['app']
-                if hasattr(app_module, 'start_log_monitoring') and 'log_path' in data:
-                    app_module.start_log_monitoring()
-                if hasattr(app_module, 'start_csv_monitoring') and 'csv_path' in data:
-                    app_module.start_csv_monitoring()
-        except Exception as e:
-            # 如果重启线程失败，仍然返回成功（配置已保存）
-            pass
+        # 立即重启监控线程（在后台线程中执行，避免阻塞响应）
+        def restart_monitoring():
+            try:
+                # 使用延迟导入避免循环导入
+                import sys
+                if 'app' in sys.modules:
+                    app_module = sys.modules['app']
+                    if hasattr(app_module, 'start_log_monitoring') and 'log_path' in data:
+                        app_module.start_log_monitoring()
+                    if hasattr(app_module, 'start_csv_monitoring') and 'csv_path' in data:
+                        app_module.start_csv_monitoring()
+            except Exception:
+                # 如果重启线程失败，静默处理
+                pass
+        
+        # 在后台线程中重启监控，避免阻塞HTTP响应
+        import threading
+        restart_thread = threading.Thread(target=restart_monitoring, daemon=True)
+        restart_thread.start()
         
         return jsonify({
             'success': True,

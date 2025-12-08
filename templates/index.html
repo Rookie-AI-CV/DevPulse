@@ -303,6 +303,34 @@
             }
         }
 
+        .gpu-info-header {
+            margin-bottom: 10px;
+        }
+        
+        .gpu-model-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 8px;
+            padding: 8px 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 6px;
+            color: white;
+        }
+        
+        .gpu-model {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .cuda-version {
+            font-size: 14px;
+            opacity: 0.9;
+            padding: 2px 8px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+        
         .chart-header {
             display: flex;
             justify-content: space-between;
@@ -512,24 +540,8 @@
                         <span id="memoryUsed">0</span> GB / <span id="memoryTotal">0</span> GB
                     </div>
                 </div>
-                <div class="stat-card">
-                    <h3>GPU 使用率</h3>
-                    <div class="stat-value">
-                        <span id="gpuValue">0</span><span class="stat-unit">%</span>
-                    </div>
-                    <div style="margin-top: 10px; font-size: 14px; color: #666;" id="gpuInfo">
-                        <span id="gpuCount">0</span> 个GPU
-                    </div>
-                </div>
-                <div class="stat-card">
-                    <h3>GPU 显存使用率</h3>
-                    <div class="stat-value">
-                        <span id="gpuMemoryValue">0</span><span class="stat-unit">%</span>
-                    </div>
-                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
-                        <span id="gpuMemoryUsed">0</span> GB / <span id="gpuMemoryTotal">0</span> GB
-                    </div>
-                </div>
+                <!-- GPU统计卡片将在收到数据后动态生成 -->
+                <div id="gpuStatsContainer"></div>
             </div>
 
             <!-- CPU 图表 -->
@@ -560,33 +572,8 @@
                 </div>
             </div>
 
-            <!-- GPU 图表 -->
-            <div class="chart-container">
-                <div class="chart-header">
-                    <h2>GPU 使用率</h2>
-                    <div class="time-range-selector">
-                        <button class="time-range-btn active" onclick="setTimeRange('gpuChart', '1h', this)">最近1小时</button>
-                        <button class="time-range-btn" onclick="setTimeRange('gpuChart', 'all', this)">全部数据</button>
-                    </div>
-                </div>
-                <div class="chart-wrapper">
-                    <canvas id="gpuChart"></canvas>
-                </div>
-            </div>
-
-            <!-- GPU 显存图表 -->
-            <div class="chart-container">
-                <div class="chart-header">
-                    <h2>GPU 显存使用率</h2>
-                    <div class="time-range-selector">
-                        <button class="time-range-btn active" onclick="setTimeRange('gpuMemoryChart', '1h', this)">最近1小时</button>
-                        <button class="time-range-btn" onclick="setTimeRange('gpuMemoryChart', 'all', this)">全部数据</button>
-                    </div>
-                </div>
-                <div class="chart-wrapper">
-                    <canvas id="gpuMemoryChart"></canvas>
-                </div>
-            </div>
+            <!-- GPU 图表容器（动态生成每个GPU的图表） -->
+            <div id="gpuChartsContainer"></div>
         </div>
 
         <!-- 任务监控标签页 -->
@@ -689,6 +676,12 @@
         let csvXAxisName = 'epoch';  // X轴名称，默认是epoch
         const csvCharts = {};  // 存储每个列的图表对象
         
+        // GPU图表对象存储 {gpu_0_gpu: chart, gpu_0_memory: chart, all_gpus_gpu: chart, ...}
+        const gpuCharts = {};
+        
+        // 当前系统统计数据（用于GPU图表更新）
+        let currentStats = {};
+        
         // 颜色列表，用于不同列的图表
         const chartColors = [
             'rgb(75, 192, 192)', 'rgb(255, 99, 132)', 'rgb(255, 206, 86)',
@@ -774,15 +767,7 @@
             createChartConfig('内存 (%)', 'rgb(255, 99, 132)', 100)
         );
 
-        const gpuChart = new Chart(
-            document.getElementById('gpuChart').getContext('2d'),
-            createChartConfig('GPU (%)', 'rgb(255, 206, 86)', 100)
-        );
-
-        const gpuMemoryChart = new Chart(
-            document.getElementById('gpuMemoryChart').getContext('2d'),
-            createChartConfig('GPU 显存 (%)', 'rgb(153, 102, 255)', 100)
-        );
+        // GPU图表将在收到数据后动态创建
 
         // 标签页切换（确保在全局作用域）
         window.switchTab = function(tabName) {
@@ -840,16 +825,6 @@
                     dataKey = 'memory';
                     maxValue = 100;
                     break;
-                case 'gpuChart':
-                    chart = gpuChart;
-                    dataKey = 'gpu';
-                    maxValue = 100;
-                    break;
-                case 'gpuMemoryChart':
-                    chart = gpuMemoryChart;
-                    dataKey = 'gpu_memory';
-                    maxValue = 100;
-                    break;
             }
 
             if (!history || !history.timestamps || history.timestamps.length === 0) {
@@ -891,10 +866,18 @@
         });
 
         socket.on('connected', (data) => {
-            // 连接成功，静默处理
+            // 连接成功
+            isConnected = true;
+            updateConnectionStatus(true);
         });
 
         socket.on('system_stats', (data) => {
+            // 接收到数据说明连接正常
+            if (!isConnected) {
+                isConnected = true;
+                updateConnectionStatus(true);
+            }
+            
             updateStats(data.stats);
             
             // 更新历史数据
@@ -905,11 +888,12 @@
                 history1h = data.history_1h;
             }
             
-            // 更新所有图表
+            // 更新CPU和内存图表
             updateChart('cpuChart');
             updateChart('memoryChart');
-            updateChart('gpuChart');
-            updateChart('gpuMemoryChart');
+            
+            // 更新或创建GPU图表（无论是否有GPU都调用，以便显示提示信息）
+            updateGpuCharts(data.stats);
         });
 
         socket.on('log_line', (data) => {
@@ -959,16 +943,599 @@
 
         // 更新统计数据
         function updateStats(stats) {
+            // 保存当前统计数据，供GPU图表使用
+            currentStats = stats;
+            
             document.getElementById('cpuValue').textContent = stats.cpu.toFixed(1);
             document.getElementById('cpuCores').textContent = stats.cpu_cores || 0;
             document.getElementById('memoryValue').textContent = stats.memory.toFixed(1);
             document.getElementById('memoryUsed').textContent = stats.memory_used.toFixed(2);
             document.getElementById('memoryTotal').textContent = stats.memory_total.toFixed(2);
-            document.getElementById('gpuValue').textContent = stats.gpu.toFixed(1);
-            document.getElementById('gpuCount').textContent = stats.gpu_count || 0;
-            document.getElementById('gpuMemoryValue').textContent = stats.gpu_memory.toFixed(1);
-            document.getElementById('gpuMemoryUsed').textContent = stats.gpu_memory_used.toFixed(2);
-            document.getElementById('gpuMemoryTotal').textContent = stats.gpu_memory_total.toFixed(2);
+            
+            // 更新GPU统计卡片（为每个GPU创建独立的卡片）
+            updateGpuStats(stats);
+        }
+        
+        // 更新GPU统计卡片
+        function updateGpuStats(stats) {
+            const container = document.getElementById('gpuStatsContainer');
+            const gpus = stats.gpus || {};
+            const gpuIds = Object.keys(gpus).map(id => parseInt(id)).sort();
+            
+            // 清空容器
+            container.innerHTML = '';
+            
+            // 为每个GPU创建统计卡片
+            gpuIds.forEach(gpuId => {
+                const gpuData = gpus[gpuId];
+                const gpuName = gpuData.gpu_name || `GPU ${gpuId}`;
+                
+                // GPU使用率卡片
+                const gpuCard = document.createElement('div');
+                gpuCard.className = 'stat-card';
+                gpuCard.innerHTML = `
+                    <h3>${gpuName} 使用率</h3>
+                    <div class="stat-value">
+                        <span id="gpu_${gpuId}_value">${gpuData.gpu.toFixed(1)}</span><span class="stat-unit">%</span>
+                    </div>
+                `;
+                container.appendChild(gpuCard);
+                
+                // GPU显存使用率卡片
+                const gpuMemoryCard = document.createElement('div');
+                gpuMemoryCard.className = 'stat-card';
+                gpuMemoryCard.innerHTML = `
+                    <h3>${gpuName} 显存使用率</h3>
+                    <div class="stat-value">
+                        <span id="gpu_${gpuId}_memory_value">${gpuData.gpu_memory.toFixed(1)}</span><span class="stat-unit">%</span>
+                    </div>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <span id="gpu_${gpuId}_memory_used">${gpuData.gpu_memory_used.toFixed(2)}</span> GB / <span id="gpu_${gpuId}_memory_total">${gpuData.gpu_memory_total.toFixed(2)}</span> GB
+                    </div>
+                `;
+                container.appendChild(gpuMemoryCard);
+            });
+            
+            // 更新每个GPU的数值
+            gpuIds.forEach(gpuId => {
+                // 尝试多种方式获取GPU数据
+                const gpuIdStr = String(gpuId);
+                let gpuData = gpus[gpuId] || gpus[gpuIdStr];
+                
+                // 如果还是找不到，尝试通过原始key查找
+                if (!gpuData) {
+                    const originalKeys = Object.keys(gpus);
+                    const matchingKey = originalKeys.find(k => {
+                        const kNum = parseInt(k);
+                        return (kNum === gpuId) || (k === gpuIdStr) || (k === String(gpuId));
+                    });
+                    if (matchingKey) {
+                        gpuData = gpus[matchingKey];
+                    }
+                }
+                
+                if (!gpuData) return;
+                
+                const valueEl = document.getElementById(`gpu_${gpuId}_value`);
+                const memoryValueEl = document.getElementById(`gpu_${gpuId}_memory_value`);
+                const memoryUsedEl = document.getElementById(`gpu_${gpuId}_memory_used`);
+                const memoryTotalEl = document.getElementById(`gpu_${gpuId}_memory_total`);
+                
+                if (valueEl) valueEl.textContent = gpuData.gpu.toFixed(1);
+                if (memoryValueEl) memoryValueEl.textContent = gpuData.gpu_memory.toFixed(1);
+                if (memoryUsedEl) memoryUsedEl.textContent = gpuData.gpu_memory_used.toFixed(2);
+                if (memoryTotalEl) memoryTotalEl.textContent = gpuData.gpu_memory_total.toFixed(2);
+            });
+        }
+        
+        // 更新或创建GPU图表
+        function updateGpuCharts(stats) {
+            const container = document.getElementById('gpuChartsContainer');
+            if (!container) {
+                return;  // 容器不存在，可能不在性能监控标签页
+            }
+            
+            const gpus = stats.gpus || {};
+            // 处理gpuIds，支持字符串和数字两种key
+            const gpuIds = Object.keys(gpus).map(id => {
+                const numId = parseInt(id);
+                return isNaN(numId) ? id : numId;
+            }).sort((a, b) => {
+                // 排序：数字优先，然后字符串
+                if (typeof a === 'number' && typeof b === 'number') return a - b;
+                if (typeof a === 'number') return -1;
+                if (typeof b === 'number') return 1;
+                return String(a).localeCompare(String(b));
+            });
+            
+            // 如果没有GPU，显示提示信息
+            if (gpuIds.length === 0) {
+                if (container.children.length === 0 || !container.querySelector('.chart-container')) {
+                    container.innerHTML = '<div class="empty-logs">未检测到GPU设备</div>';
+                }
+                return;
+            }
+            
+            // 清除提示信息
+            const emptyMsg = container.querySelector('.empty-logs');
+            if (emptyMsg) {
+                emptyMsg.remove();
+            }
+            
+            // 检查所有GPU型号是否相同
+            const gpuNames = gpuIds.map(id => {
+                const idStr = String(id);
+                const gpuData = gpus[id] || gpus[idStr];
+                return gpuData ? (gpuData.gpu_name || `GPU ${id}`) : `GPU ${id}`;
+            });
+            const uniqueGpuNames = [...new Set(gpuNames)];
+            const allGpusSameModel = uniqueGpuNames.length === 1;
+            const gpuModel = allGpusSameModel ? uniqueGpuNames[0] : null;
+            const cudaVersion = stats.cuda_version || '未知';
+            
+            // 如果所有GPU型号相同，只显示汇总图表，不显示单个GPU图表
+            if (allGpusSameModel) {
+                // 移除所有单个GPU图表
+                gpuIds.forEach(gpuId => {
+                    const gpuChartId = `gpu_${gpuId}_gpu`;
+                    const gpuMemoryChartId = `gpu_${gpuId}_memory`;
+                    if (gpuCharts[gpuChartId]) {
+                        gpuCharts[gpuChartId].destroy();
+                        delete gpuCharts[gpuChartId];
+                    }
+                    if (gpuCharts[gpuMemoryChartId]) {
+                        gpuCharts[gpuMemoryChartId].destroy();
+                        delete gpuCharts[gpuMemoryChartId];
+                    }
+                    const chartContainer = document.getElementById(`chartContainer_${gpuChartId}`);
+                    const memoryChartContainer = document.getElementById(`chartContainer_${gpuMemoryChartId}`);
+                    if (chartContainer) chartContainer.remove();
+                    if (memoryChartContainer) memoryChartContainer.remove();
+                });
+                
+                // 1. 创建所有GPU汇总图表（使用率和显存各一个）
+                // 所有GPU使用率汇总图
+                const allGpuChartId = 'all_gpus_gpu';
+                if (!gpuCharts[allGpuChartId]) {
+                    createAllGpusChart('gpu', `GPU使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, 'rgb(255, 206, 86)', gpuModel, cudaVersion);
+                } else {
+                    // 更新图表标题和GPU信息
+                    updateAllGpusChartHeader(allGpuChartId, `GPU使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, gpuModel, cudaVersion);
+                }
+                updateAllGpusChart('gpu', gpuIds);
+                
+                // 所有GPU显存汇总图
+                const allGpuMemoryChartId = 'all_gpus_memory';
+                if (!gpuCharts[allGpuMemoryChartId]) {
+                    createAllGpusChart('memory', `GPU显存使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, 'rgb(153, 102, 255)', gpuModel, cudaVersion);
+                } else {
+                    // 更新图表标题和GPU信息
+                    updateAllGpusChartHeader(allGpuMemoryChartId, `GPU显存使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, gpuModel, cudaVersion);
+                }
+                updateAllGpusChart('memory', gpuIds);
+            } else {
+                // 如果GPU型号不同，显示汇总图表和单个GPU图表
+                // 1. 创建所有GPU汇总图表（使用率和显存各一个）
+                const allGpuChartId = 'all_gpus_gpu';
+                if (!gpuCharts[allGpuChartId]) {
+                    createAllGpusChart('gpu', '所有GPU使用率', 'rgb(255, 206, 86)');
+                }
+                updateAllGpusChart('gpu', gpuIds);
+                
+                const allGpuMemoryChartId = 'all_gpus_memory';
+                if (!gpuCharts[allGpuMemoryChartId]) {
+                    createAllGpusChart('memory', '所有GPU显存使用率', 'rgb(153, 102, 255)');
+                }
+                updateAllGpusChart('memory', gpuIds);
+                
+                // 2. 为每个GPU创建独立的图表
+                gpuIds.forEach(gpuId => {
+                // 尝试字符串和数字两种key获取GPU数据
+                const gpuIdStr = String(gpuId);
+                const gpuData = gpus[gpuId] || gpus[gpuIdStr];
+                if (!gpuData) {
+                    // 如果直接访问失败，尝试通过原始keys访问
+                    const originalKeys = Object.keys(gpus);
+                    const matchingKey = originalKeys.find(k => parseInt(k) === gpuId || k === String(gpuId));
+                    if (matchingKey) {
+                        const actualGpuData = gpus[matchingKey];
+                        if (actualGpuData) {
+                            const gpuName = actualGpuData.gpu_name || `GPU ${gpuId}`;
+                            
+                            // 创建GPU使用率图表
+                            const gpuChartId = `gpu_${gpuId}_gpu`;
+                            if (!gpuCharts[gpuChartId]) {
+                                createGpuChart(gpuId, 'gpu', gpuName, 'rgb(255, 206, 86)');
+                            }
+                            updateGpuChart(gpuId, 'gpu');
+                            
+                            // 创建GPU显存图表
+                            const gpuMemoryChartId = `gpu_${gpuId}_memory`;
+                            if (!gpuCharts[gpuMemoryChartId]) {
+                                createGpuChart(gpuId, 'memory', gpuName, 'rgb(153, 102, 255)');
+                            }
+                            updateGpuChart(gpuId, 'memory');
+                        }
+                    }
+                    return;
+                }
+                
+                const gpuName = gpuData.gpu_name || `GPU ${gpuId}`;
+                
+                // 创建GPU使用率图表
+                const gpuChartId = `gpu_${gpuId}_gpu`;
+                if (!gpuCharts[gpuChartId]) {
+                    createGpuChart(gpuId, 'gpu', gpuName, 'rgb(255, 206, 86)');
+                }
+                updateGpuChart(gpuId, 'gpu');
+                
+                // 创建GPU显存图表
+                const gpuMemoryChartId = `gpu_${gpuId}_memory`;
+                if (!gpuCharts[gpuMemoryChartId]) {
+                    createGpuChart(gpuId, 'memory', gpuName, 'rgb(153, 102, 255)');
+                }
+                updateGpuChart(gpuId, 'memory');
+                });
+            }
+        }
+        
+        // 更新汇总图表头部信息
+        function updateAllGpusChartHeader(chartId, title, gpuModel, cudaVersion) {
+            const chartContainer = document.getElementById(`chartContainer_${chartId}`);
+            if (!chartContainer) return;
+            
+            const header = chartContainer.querySelector('.chart-header');
+            if (header) {
+                if (gpuModel && cudaVersion) {
+                    header.innerHTML = `
+                        <div class="gpu-info-header">
+                            <div class="gpu-model-info">
+                                <span class="gpu-model">${gpuModel}</span>
+                                <span class="cuda-version">CUDA ${cudaVersion}</span>
+                            </div>
+                            <h2>${title}</h2>
+                        </div>
+                        <div class="time-range-selector">
+                            <button class="time-range-btn active" onclick="setGpuTimeRange('${chartId}', '1h', this)">最近1小时</button>
+                            <button class="time-range-btn" onclick="setGpuTimeRange('${chartId}', 'all', this)">全部数据</button>
+                        </div>
+                    `;
+                } else {
+                    header.innerHTML = `
+                        <h2>${title}</h2>
+                        <div class="time-range-selector">
+                            <button class="time-range-btn active" onclick="setGpuTimeRange('${chartId}', '1h', this)">最近1小时</button>
+                            <button class="time-range-btn" onclick="setGpuTimeRange('${chartId}', 'all', this)">全部数据</button>
+                        </div>
+                    `;
+                }
+            }
+        }
+        
+        // 创建所有GPU汇总图表
+        function createAllGpusChart(type, title, baseColor, gpuModel = null, cudaVersion = null) {
+            const container = document.getElementById('gpuChartsContainer');
+            const chartId = `all_gpus_${type}`;
+            
+            // 检查是否已存在
+            if (document.getElementById(`chartContainer_${chartId}`)) {
+                return;
+            }
+            
+            // 创建图表容器
+            const chartDiv = document.createElement('div');
+            chartDiv.className = 'chart-container';
+            chartDiv.id = `chartContainer_${chartId}`;
+            
+            const chartHeader = document.createElement('div');
+            chartHeader.className = 'chart-header';
+            
+            // 如果有GPU型号和CUDA版本信息，显示在顶部
+            if (gpuModel && cudaVersion) {
+                chartHeader.innerHTML = `
+                    <div class="gpu-info-header">
+                        <div class="gpu-model-info">
+                            <span class="gpu-model">${gpuModel}</span>
+                            <span class="cuda-version">CUDA ${cudaVersion}</span>
+                        </div>
+                        <h2>${title}</h2>
+                    </div>
+                    <div class="time-range-selector">
+                        <button class="time-range-btn active" onclick="setGpuTimeRange('${chartId}', '1h', this)">最近1小时</button>
+                        <button class="time-range-btn" onclick="setGpuTimeRange('${chartId}', 'all', this)">全部数据</button>
+                    </div>
+                `;
+            } else {
+                chartHeader.innerHTML = `
+                    <h2>${title}</h2>
+                    <div class="time-range-selector">
+                        <button class="time-range-btn active" onclick="setGpuTimeRange('${chartId}', '1h', this)">最近1小时</button>
+                        <button class="time-range-btn" onclick="setGpuTimeRange('${chartId}', 'all', this)">全部数据</button>
+                    </div>
+                `;
+            }
+            
+            const chartWrapper = document.createElement('div');
+            chartWrapper.className = 'chart-wrapper';
+            const canvas = document.createElement('canvas');
+            canvas.id = chartId;
+            chartWrapper.appendChild(canvas);
+            
+            chartDiv.appendChild(chartHeader);
+            chartDiv.appendChild(chartWrapper);
+            container.appendChild(chartDiv);
+            
+            // 初始化时间范围状态
+            timeRangeState[chartId] = '1h';
+            
+            // 创建Chart.js实例（多数据集）
+            const ctx = canvas.getContext('2d');
+            gpuCharts[chartId] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: []  // 将动态添加每个GPU的数据集
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                        }
+                    },
+                    scales: {
+                        x: {
+                            display: true,
+                            title: {
+                                display: true,
+                                text: '时间',
+                                font: {
+                                    size: 12,
+                                    weight: 'bold'
+                                }
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            display: true,
+                            title: {
+                                display: true,
+                                text: title,
+                                font: {
+                                    size: 12,
+                                    weight: 'bold'
+                                }
+                            }
+                        }
+                    },
+                    interaction: {
+                        mode: 'nearest',
+                        axis: 'x',
+                        intersect: false
+                    }
+                }
+            });
+        }
+        
+        // 更新所有GPU汇总图表
+        function updateAllGpusChart(type, gpuIds) {
+            const chartId = `all_gpus_${type}`;
+            const chart = gpuCharts[chartId];
+            if (!chart) {
+                return;
+            }
+            
+            const range = timeRangeState[chartId] || '1h';
+            const history = range === '1h' ? history1h : historyAll;
+            const dataKey = type === 'gpu' ? 'gpu' : 'gpu_memory';
+            const timestamps = history.timestamps || [];
+            
+            // 如果没有时间戳，使用空数组
+            if (!timestamps || timestamps.length === 0) {
+                chart.data.labels = [];
+                chart.data.datasets = [];
+                chart.update('none');
+                return;
+            }
+            
+            // 确保 history.gpus 存在
+            if (!history.gpus || typeof history.gpus !== 'object') {
+                chart.data.labels = [];
+                chart.data.datasets = [];
+                chart.update('none');
+                return;
+            }
+            
+            // 准备标签
+            const labels = timestamps.map(ts => {
+                const date = new Date(ts);
+                return date.toLocaleTimeString();
+            });
+            
+            // 准备每个GPU的数据集
+            const datasets = [];
+            const gpuColors = [
+                'rgb(255, 99, 132)', 'rgb(54, 162, 235)', 'rgb(255, 206, 86)',
+                'rgb(75, 192, 192)', 'rgb(153, 102, 255)', 'rgb(255, 159, 64)',
+                'rgb(201, 203, 207)', 'rgb(255, 99, 255)', 'rgb(99, 255, 132)'
+            ];
+            
+            // 遍历所有可用的GPU键
+            const availableGpuKeys = history.gpus ? Object.keys(history.gpus) : [];
+            
+            gpuIds.forEach((gpuId, index) => {
+                // 尝试多种方式获取GPU历史数据（后端使用字符串键存储）
+                const gpuIdStr = String(gpuId);
+                let gpuHistory = [];
+                
+                // 方法1: 直接使用字符串键
+                if (history.gpus && history.gpus[gpuIdStr] && history.gpus[gpuIdStr][dataKey]) {
+                    gpuHistory = history.gpus[gpuIdStr][dataKey];
+                }
+                // 方法2: 使用数字键（如果存在）
+                else if (history.gpus && history.gpus[gpuId] && history.gpus[gpuId][dataKey]) {
+                    gpuHistory = history.gpus[gpuId][dataKey];
+                }
+                // 方法3: 通过匹配查找（处理类型转换问题）
+                else if (history.gpus && availableGpuKeys.length > 0) {
+                    const matchingKey = availableGpuKeys.find(k => {
+                        const kNum = parseInt(k, 10);
+                        return !isNaN(kNum) && kNum === gpuId;
+                    });
+                    if (matchingKey && history.gpus[matchingKey] && history.gpus[matchingKey][dataKey]) {
+                        gpuHistory = history.gpus[matchingKey][dataKey];
+                    }
+                }
+                
+                // 获取GPU名称
+                const gpuName = (currentStats.gpus && currentStats.gpus[gpuId] ? currentStats.gpus[gpuId].gpu_name : null) ||
+                                (currentStats.gpus && currentStats.gpus[gpuIdStr] ? currentStats.gpus[gpuIdStr].gpu_name : null) ||
+                                `GPU ${gpuId}`;
+                
+                const color = gpuColors[index % gpuColors.length];
+                const minLength = Math.min(gpuHistory.length, labels.length);
+                
+                if (minLength > 0 && gpuHistory.length > 0) {
+                    datasets.push({
+                        label: gpuName,
+                        data: gpuHistory.slice(0, minLength),
+                        borderColor: color,
+                        backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+                        tension: 0.4,
+                        fill: false
+                    });
+                }
+            });
+            
+            // 更新图表（即使没有数据也要更新，以便显示空图表）
+            chart.data.labels = labels;
+            chart.data.datasets = datasets.length > 0 ? datasets : [{
+                label: '暂无数据',
+                data: [],
+                borderColor: 'rgb(200, 200, 200)',
+                backgroundColor: 'rgba(200, 200, 200, 0.1)',
+                tension: 0.4,
+                fill: false
+            }];
+            chart.update('none');
+        }
+        
+        // 创建GPU图表
+        function createGpuChart(gpuId, type, gpuName, color) {
+            const container = document.getElementById('gpuChartsContainer');
+            const chartId = `gpu_${gpuId}_${type}`;
+            const title = type === 'gpu' ? `${gpuName} 使用率` : `${gpuName} 显存使用率`;
+            
+            // 检查是否已存在
+            if (document.getElementById(`chartContainer_${chartId}`)) {
+                return;
+            }
+            
+            // 创建图表容器
+            const chartDiv = document.createElement('div');
+            chartDiv.className = 'chart-container';
+            chartDiv.id = `chartContainer_${chartId}`;
+            
+            const chartHeader = document.createElement('div');
+            chartHeader.className = 'chart-header';
+            chartHeader.innerHTML = `
+                <h2>${title}</h2>
+                <div class="time-range-selector">
+                    <button class="time-range-btn active" onclick="setGpuTimeRange('${chartId}', '1h', this)">最近1小时</button>
+                    <button class="time-range-btn" onclick="setGpuTimeRange('${chartId}', 'all', this)">全部数据</button>
+                </div>
+            `;
+            
+            const chartWrapper = document.createElement('div');
+            chartWrapper.className = 'chart-wrapper';
+            const canvas = document.createElement('canvas');
+            canvas.id = chartId;
+            chartWrapper.appendChild(canvas);
+            
+            chartDiv.appendChild(chartHeader);
+            chartDiv.appendChild(chartWrapper);
+            container.appendChild(chartDiv);
+            
+            // 初始化时间范围状态
+            timeRangeState[chartId] = '1h';
+            
+            // 创建Chart.js实例
+            const ctx = canvas.getContext('2d');
+            gpuCharts[chartId] = new Chart(ctx, createChartConfig(title, color, 100));
+        }
+        
+        // 更新GPU图表
+        function updateGpuChart(gpuId, type) {
+            const chartId = `gpu_${gpuId}_${type}`;
+            const chart = gpuCharts[chartId];
+            if (!chart) return;
+            
+            const range = timeRangeState[chartId] || '1h';
+            const history = range === 'all' ? historyAll : history1h;
+            const dataKey = type === 'gpu' ? 'gpu' : 'gpu_memory';
+            
+            // 获取该GPU的历史数据（尝试字符串和数字两种key）
+            const gpuIdKey = String(gpuId);
+            const gpuHistory = (history.gpus && history.gpus[gpuIdKey] ? history.gpus[gpuIdKey][dataKey] : null) ||
+                               (history.gpus && history.gpus[gpuId] ? history.gpus[gpuId][dataKey] : []);
+            const timestamps = history.timestamps || [];
+            
+            if (!gpuHistory || gpuHistory.length === 0 || !timestamps || timestamps.length === 0) {
+                return;
+            }
+            
+            const minLength = Math.min(gpuHistory.length, timestamps.length);
+            const labels = timestamps.slice(0, minLength).map(ts => {
+                const date = new Date(ts);
+                return date.toLocaleTimeString();
+            });
+            
+            chart.data.labels = labels;
+            chart.data.datasets[0].data = gpuHistory.slice(0, minLength);
+            chart.update('none');
+        }
+        
+        // 设置GPU图表时间范围
+        function setGpuTimeRange(chartId, range, element) {
+            timeRangeState[chartId] = range;
+            
+            // 更新按钮状态
+            const buttons = element.parentElement.querySelectorAll('.time-range-btn');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            element.classList.add('active');
+            
+            // 更新图表
+            if (chartId.startsWith('all_gpus_')) {
+                // 汇总图表
+                const type = chartId.replace('all_gpus_', '');
+                const gpus = currentStats.gpus || {};
+                const rawGpuIds = Object.keys(gpus);
+                const gpuIds = rawGpuIds.map(id => {
+                    const numId = parseInt(id);
+                    return isNaN(numId) ? id : numId;
+                }).sort((a, b) => {
+                    if (typeof a === 'number' && typeof b === 'number') return a - b;
+                    if (typeof a === 'number') return -1;
+                    if (typeof b === 'number') return 1;
+                    return String(a).localeCompare(String(b));
+                });
+                updateAllGpusChart(type, gpuIds);
+            } else {
+                // 单个GPU图表
+                const match = chartId.match(/gpu_(\d+)_(gpu|memory)/);
+                if (match) {
+                    const gpuId = parseInt(match[1]);
+                    const type = match[2];
+                    updateGpuChart(gpuId, type);
+                }
+            }
         }
 
         // 自动滚动状态
