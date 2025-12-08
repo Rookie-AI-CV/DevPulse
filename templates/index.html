@@ -246,9 +246,10 @@
 
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(4, 1fr);
             gap: 20px;
             margin-bottom: 20px;
+            width: 100%;
         }
 
         .stat-card {
@@ -257,6 +258,16 @@
             border-radius: 10px;
             box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
             transition: transform 0.2s;
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+            margin: 0;
+        }
+        
+        @media (max-width: 1200px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
         }
 
         .stat-card:hover {
@@ -540,8 +551,7 @@
                         <span id="memoryUsed">0</span> GB / <span id="memoryTotal">0</span> GB
                     </div>
                 </div>
-                <!-- GPU统计卡片将在收到数据后动态生成 -->
-                <div id="gpuStatsContainer"></div>
+                <!-- GPU统计卡片将在收到数据后动态生成并添加到stats-grid -->
             </div>
 
             <!-- CPU 图表 -->
@@ -962,19 +972,30 @@
         
         // 更新GPU统计卡片
         function updateGpuStats(stats) {
-            const container = document.getElementById('gpuStatsContainer');
+            // 获取主stats-grid容器
+            const mainStatsGrid = document.querySelector('#performanceTab .stats-grid');
+            if (!mainStatsGrid) return;
+            
+            // 移除旧的GPU卡片（如果存在）
+            const oldAllGpuCard = document.getElementById('allGpuCard');
+            const oldAllGpuMemoryCard = document.getElementById('allGpuMemoryCard');
+            if (oldAllGpuCard && oldAllGpuCard.parentNode) {
+                oldAllGpuCard.parentNode.removeChild(oldAllGpuCard);
+            }
+            if (oldAllGpuMemoryCard && oldAllGpuMemoryCard.parentNode) {
+                oldAllGpuMemoryCard.parentNode.removeChild(oldAllGpuMemoryCard);
+            }
+            
             const gpus = stats.gpus || {};
             const gpuIds = Object.keys(gpus).map(id => parseInt(id)).sort();
-            
-            // 清空容器
-            container.innerHTML = '';
             
             if (gpuIds.length === 0) {
                 return;
             }
             
-            // 1. GPU(所有) - 显示所有GPU的平均使用率
+            // 1. GPU(所有) - 显示所有GPU的平均使用率（直接添加到mainStatsGrid）
             const allGpuCard = document.createElement('div');
+            allGpuCard.id = 'allGpuCard';
             allGpuCard.className = 'stat-card';
             allGpuCard.innerHTML = `
                 <h3>GPU(所有)</h3>
@@ -982,10 +1003,11 @@
                     <span id="allGpuValue">${stats.gpu ? stats.gpu.toFixed(1) : '0'}</span><span class="stat-unit">%</span>
                 </div>
             `;
-            container.appendChild(allGpuCard);
+            mainStatsGrid.appendChild(allGpuCard);
             
-            // 2. 显存(所有) - 显示所有GPU的平均显存使用量
+            // 2. 显存(所有) - 显示所有GPU的平均显存使用量（直接添加到mainStatsGrid）
             const allGpuMemoryCard = document.createElement('div');
+            allGpuMemoryCard.id = 'allGpuMemoryCard';
             allGpuMemoryCard.className = 'stat-card';
             allGpuMemoryCard.innerHTML = `
                 <h3>显存(所有)</h3>
@@ -996,45 +1018,79 @@
                     / <span id="allGpuMemoryTotal">${stats.gpu_memory_total ? stats.gpu_memory_total.toFixed(2) : '0'}</span> GB
                 </div>
             `;
-            container.appendChild(allGpuMemoryCard);
+            mainStatsGrid.appendChild(allGpuMemoryCard);
             
             // 3. 多卡时显示柱状图，统计每张卡的显存和内存
             if (gpuIds.length > 1) {
+                // 创建柱状图容器（在主stats-grid外部，2列布局，两个柱状图并排）
+                let barChartsContainer = document.getElementById('gpuBarChartsContainer');
+                if (!barChartsContainer) {
+                    barChartsContainer = document.createElement('div');
+                    barChartsContainer.id = 'gpuBarChartsContainer';
+                    barChartsContainer.style.display = 'grid';
+                    barChartsContainer.style.gridTemplateColumns = 'repeat(2, 1fr)';
+                    barChartsContainer.style.gap = '20px';
+                    barChartsContainer.style.marginBottom = '20px';
+                    mainStatsGrid.parentNode.insertBefore(barChartsContainer, mainStatsGrid.nextSibling);
+                }
+                
+                // 销毁已存在的Chart.js实例
+                if (gpuBarCharts['allGpusBarChart']) {
+                    gpuBarCharts['allGpusBarChart'].destroy();
+                    delete gpuBarCharts['allGpusBarChart'];
+                }
+                if (gpuBarCharts['allGpusMemoryBarChart']) {
+                    gpuBarCharts['allGpusMemoryBarChart'].destroy();
+                    delete gpuBarCharts['allGpusMemoryBarChart'];
+                }
+                
+                barChartsContainer.innerHTML = '';
+                
                 // GPU使用率柱状图
                 const gpuBarCard = document.createElement('div');
                 gpuBarCard.className = 'stat-card';
-                gpuBarCard.style.gridColumn = '1 / -1'; // 占据整行
                 gpuBarCard.innerHTML = `
                     <h3>GPU使用率</h3>
                     <div style="height: 200px; position: relative;">
                         <canvas id="allGpusBarChart"></canvas>
                     </div>
                 `;
-                container.appendChild(gpuBarCard);
+                barChartsContainer.appendChild(gpuBarCard);
                 
                 // 显存使用量柱状图
                 const memoryBarCard = document.createElement('div');
                 memoryBarCard.className = 'stat-card';
-                memoryBarCard.style.gridColumn = '1 / -1'; // 占据整行
                 memoryBarCard.innerHTML = `
                     <h3>显存使用量</h3>
                     <div style="height: 200px; position: relative;">
                         <canvas id="allGpusMemoryBarChart"></canvas>
                     </div>
                 `;
-                container.appendChild(memoryBarCard);
+                barChartsContainer.appendChild(memoryBarCard);
                 
-                // 创建或更新GPU使用率柱状图
-                const gpuBarCtx = document.getElementById('allGpusBarChart');
-                if (gpuBarCtx && !gpuBarCharts['allGpusBarChart']) {
-                    const ctx = gpuBarCtx.getContext('2d');
-                    gpuBarCharts['allGpusBarChart'] = new Chart(ctx, {
+                // 保存gpus和gpuIds到闭包中，供setTimeout使用
+                const gpusForChart = gpus;
+                const gpuIdsForChart = gpuIds;
+                
+                // 创建或更新GPU使用率柱状图（延迟创建，确保DOM已渲染）
+                setTimeout(() => {
+                    const gpuBarCtx = document.getElementById('allGpusBarChart');
+                    if (gpuBarCtx) {
+                        const ctx = gpuBarCtx.getContext('2d');
+                        if (gpuBarCharts['allGpusBarChart']) {
+                            gpuBarCharts['allGpusBarChart'].destroy();
+                        }
+                        gpuBarCharts['allGpusBarChart'] = new Chart(ctx, {
                         type: 'bar',
                         data: {
-                            labels: [],
+                            labels: gpuIdsForChart.map((id, index) => (index + 1) + '卡'),
                             datasets: [{
                                 label: 'GPU使用率',
-                                data: [],
+                                data: gpuIdsForChart.map(id => {
+                                    const gpuIdStr = String(id);
+                                    const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
+                                    return gpuData ? gpuData.gpu : 0;
+                                }),
                                 backgroundColor: 'rgb(255, 206, 86)',
                                 borderColor: 'rgb(255, 206, 86)',
                                 borderWidth: 1
@@ -1075,20 +1131,29 @@
                                 }
                             }
                         }
-                    });
-                }
+                        });
+                    }
+                }, 100);
                 
-                // 创建或更新显存使用量柱状图
-                const memoryBarCtx = document.getElementById('allGpusMemoryBarChart');
-                if (memoryBarCtx && !gpuBarCharts['allGpusMemoryBarChart']) {
-                    const ctx = memoryBarCtx.getContext('2d');
-                    gpuBarCharts['allGpusMemoryBarChart'] = new Chart(ctx, {
+                // 创建或更新显存使用量柱状图（延迟创建，确保DOM已渲染）
+                setTimeout(() => {
+                    const memoryBarCtx = document.getElementById('allGpusMemoryBarChart');
+                    if (memoryBarCtx) {
+                        const ctx = memoryBarCtx.getContext('2d');
+                        if (gpuBarCharts['allGpusMemoryBarChart']) {
+                            gpuBarCharts['allGpusMemoryBarChart'].destroy();
+                        }
+                        gpuBarCharts['allGpusMemoryBarChart'] = new Chart(ctx, {
                         type: 'bar',
                         data: {
-                            labels: [],
+                            labels: gpuIdsForChart.map((id, index) => (index + 1) + '卡'),
                             datasets: [{
                                 label: '显存使用量',
-                                data: [],
+                                data: gpuIdsForChart.map(id => {
+                                    const gpuIdStr = String(id);
+                                    const gpuData = gpusForChart[id] || gpusForChart[gpuIdStr];
+                                    return gpuData ? gpuData.gpu_memory_used : 0;
+                                }),
                                 backgroundColor: 'rgb(153, 102, 255)',
                                 borderColor: 'rgb(153, 102, 255)',
                                 borderWidth: 1
@@ -1128,32 +1193,23 @@
                                 }
                             }
                         }
-                    });
-                }
-                
-                // 更新柱状图数据
-                if (gpuBarCharts['allGpusBarChart']) {
-                    const labels = gpuIds.map((id, index) => (index + 1) + '卡');
-                    const gpuData = gpuIds.map(id => {
-                        const gpuIdStr = String(id);
-                        const gpuData = gpus[id] || gpus[gpuIdStr];
-                        return gpuData ? gpuData.gpu : 0;
-                    });
-                    gpuBarCharts['allGpusBarChart'].data.labels = labels;
-                    gpuBarCharts['allGpusBarChart'].data.datasets[0].data = gpuData;
-                    gpuBarCharts['allGpusBarChart'].update('none');
-                }
-                
-                if (gpuBarCharts['allGpusMemoryBarChart']) {
-                    const labels = gpuIds.map((id, index) => (index + 1) + '卡');
-                    const memoryData = gpuIds.map(id => {
-                        const gpuIdStr = String(id);
-                        const gpuData = gpus[id] || gpus[gpuIdStr];
-                        return gpuData ? gpuData.gpu_memory_used : 0;
-                    });
-                    gpuBarCharts['allGpusMemoryBarChart'].data.labels = labels;
-                    gpuBarCharts['allGpusMemoryBarChart'].data.datasets[0].data = memoryData;
-                    gpuBarCharts['allGpusMemoryBarChart'].update('none');
+                        });
+                    }
+                }, 150);
+            } else {
+                // 单卡或没有GPU时，移除柱状图容器
+                const barChartsContainer = document.getElementById('gpuBarChartsContainer');
+                if (barChartsContainer) {
+                    // 销毁Chart.js实例
+                    if (gpuBarCharts['allGpusBarChart']) {
+                        gpuBarCharts['allGpusBarChart'].destroy();
+                        delete gpuBarCharts['allGpusBarChart'];
+                    }
+                    if (gpuBarCharts['allGpusMemoryBarChart']) {
+                        gpuBarCharts['allGpusMemoryBarChart'].destroy();
+                        delete gpuBarCharts['allGpusMemoryBarChart'];
+                    }
+                    barChartsContainer.remove();
                 }
             }
         }
