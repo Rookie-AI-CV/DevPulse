@@ -32,7 +32,7 @@ fi
 
 # 检查 CSV_PATH 环境变量
 if [ -z "$CSV_PATH" ]; then
-    echo "提示: 未设置 CSV_PATH 环境变量，CSV监控功能将不可用"
+    echo "提示: 未设置 CSV_PATH 环境变量, CSV监控功能将不可用"
     echo "如需启用CSV监控，请运行: export CSV_PATH=/path/to/your/data.csv"
 else
     echo "CSV路径: $CSV_PATH"

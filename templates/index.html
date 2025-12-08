@@ -3,9 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DevPulse - 系统监控与日志查看</title>
+    <title>DevPulse</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        // 提前定义全局函数，避免未定义错误
+        function switchTab(tabName) {
+            // 更新标签按钮状态
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('active');
+                const tabTexts = {
+                    'performance': '性能监控',
+                    'task': '任务监控',
+                    'csv': 'CSV监控'
+                };
+                if (tab.textContent === tabTexts[tabName]) {
+                    tab.classList.add('active');
+                }
+            });
+
+            // 更新内容显示
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            const targetTab = document.getElementById(tabName + 'Tab');
+            if (targetTab) {
+                targetTab.classList.add('active');
+            }
+        }
+    </script>
     <style>
         * {
             margin: 0;
@@ -43,6 +69,127 @@
         .header h1 {
             color: #333;
             margin: 0;
+        }
+
+        .settings-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-left: 10px;
+            transition: background 0.3s;
+        }
+
+        .settings-btn:hover {
+            background: #5568d3;
+        }
+
+        .settings-modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+
+        .settings-modal-content {
+            background-color: #fefefe;
+            margin: 10% auto;
+            padding: 30px;
+            border: 1px solid #888;
+            border-radius: 10px;
+            width: 80%;
+            max-width: 600px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .settings-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .settings-modal-header h2 {
+            margin: 0;
+            color: #333;
+        }
+
+        .close-btn {
+            color: #aaa;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            background: none;
+        }
+
+        .close-btn:hover {
+            color: #000;
+        }
+
+        .settings-form-group {
+            margin-bottom: 20px;
+        }
+
+        .settings-form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: bold;
+        }
+
+        .settings-form-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+
+        .settings-form-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .settings-form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .settings-form-actions button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .settings-save-btn {
+            background: #667eea;
+            color: white;
+        }
+
+        .settings-save-btn:hover {
+            background: #5568d3;
+        }
+
+        .settings-cancel-btn {
+            background: #f5f5f5;
+            color: #333;
+        }
+
+        .settings-cancel-btn:hover {
+            background: #e0e0e0;
         }
 
         .status-indicator {
@@ -143,6 +290,19 @@
             box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
         }
 
+        /* CSV图表容器：一行两个 */
+        #csvChartsContainer {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+        }
+
+        @media (max-width: 1200px) {
+            #csvChartsContainer {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .chart-header {
             display: flex;
             justify-content: space-between;
@@ -230,6 +390,51 @@
             background: #d32f2f;
         }
 
+        .auto-scroll-btn {
+            background: #4caf50;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-left: 10px;
+            transition: background 0.3s;
+        }
+
+        .auto-scroll-btn:hover {
+            background: #45a049;
+        }
+
+        .auto-scroll-btn.inactive {
+            background: #9e9e9e;
+        }
+
+        .auto-scroll-btn.inactive:hover {
+            background: #757575;
+        }
+
+        .download-btn {
+            background: #1976d2;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-left: 10px;
+            transition: background 0.3s;
+        }
+
+        .download-btn:hover {
+            background: #1565c0;
+        }
+
+        .download-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
         .logs-content {
             background: #1e1e1e;
             color: #d4d4d4;
@@ -272,9 +477,12 @@
             <div class="header-top">
                 <h1>
                     <span class="status-indicator" id="statusIndicator"></span>
-                    DevPulse - 系统监控与日志查看
+                    DevPulse
                 </h1>
-                <div id="connectionStatus">连接中...</div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <button class="settings-btn" onclick="openSettings()">设置</button>
+                    <div id="connectionStatus">连接中...</div>
+                </div>
             </div>
             <div class="nav-tabs">
                 <button class="nav-tab active" onclick="switchTab('performance')">性能监控</button>
@@ -388,6 +596,8 @@
                     <h2>日志输出</h2>
                     <div>
                         <span class="log-path" id="logPath">日志路径: 未设置</span>
+                        <button class="download-btn" id="downloadLogBtn" onclick="downloadLog()" style="display: none;">下载日志</button>
+                        <button class="auto-scroll-btn" id="autoScrollBtn" onclick="toggleAutoScroll()" title="点击切换自动滚动">自动滚动: 开启</button>
                         <button class="clear-logs-btn" onclick="clearLogs()">清空日志</button>
                     </div>
                 </div>
@@ -400,9 +610,12 @@
         <!-- CSV监控标签页 -->
         <div id="csvTab" class="tab-content">
             <div style="background: rgba(255, 255, 255, 0.95); padding: 20px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 15px;">
                     <h2 style="color: #333; margin: 0;">CSV 数据可视化</h2>
-                    <span class="log-path" id="csvPath">CSV路径: 未设置</span>
+                    <div>
+                        <span class="log-path" id="csvPath">CSV路径: 未设置</span>
+                        <button class="download-btn" id="downloadCsvBtn" onclick="downloadCsv()" style="display: none; margin-left: 10px;">下载CSV</button>
+                    </div>
                 </div>
                 <div id="csvChartsContainer">
                     <div class="empty-logs">等待 CSV 数据...</div>
@@ -413,10 +626,35 @@
 
     <script>
         // 初始化 Socket.IO 连接
-        const socket = io();
+        const socket = io({
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionDelay: 1000,
+            reconnectionAttempts: 5
+        });
         
         // 连接状态
         let isConnected = false;
+        
+        // 添加连接错误处理
+        socket.on('connect_error', (error) => {
+            console.error('Socket.IO 连接错误:', error);
+            updateConnectionStatus(false);
+        });
+        
+        socket.on('reconnect', (attemptNumber) => {
+            isConnected = true;
+            updateConnectionStatus(true);
+        });
+        
+        socket.on('reconnect_attempt', (attemptNumber) => {
+            // 重连尝试中，静默处理
+        });
+        
+        socket.on('reconnect_failed', () => {
+            console.error('Socket.IO 重连失败');
+            updateConnectionStatus(false);
+        });
 
         // 存储历史数据
         let historyAll = {
@@ -448,8 +686,9 @@
         let csvXAxisValues = [];
         let csvBatchSize = 1;
         let csvColumns = [];
+        let csvXAxisName = 'epoch';  // X轴名称，默认是epoch
         const csvCharts = {};  // 存储每个列的图表对象
-
+        
         // 颜色列表，用于不同列的图表
         const chartColors = [
             'rgb(75, 192, 192)', 'rgb(255, 99, 132)', 'rgb(255, 206, 86)',
@@ -517,7 +756,6 @@
                 console.error('Chart.js 库未加载！请检查网络连接或CDN是否可用。');
                 return false;
             }
-            console.log('Chart.js 库已加载，版本:', Chart.version || '未知');
             return true;
         }
 
@@ -546,8 +784,8 @@
             createChartConfig('GPU 显存 (%)', 'rgb(153, 102, 255)', 100)
         );
 
-        // 标签页切换
-        function switchTab(tabName) {
+        // 标签页切换（确保在全局作用域）
+        window.switchTab = function(tabName) {
             // 更新标签按钮状态
             document.querySelectorAll('.nav-tab').forEach(tab => {
                 tab.classList.remove('active');
@@ -565,8 +803,11 @@
             document.querySelectorAll('.tab-content').forEach(content => {
                 content.classList.remove('active');
             });
-            document.getElementById(tabName + 'Tab').classList.add('active');
-        }
+            const targetTab = document.getElementById(tabName + 'Tab');
+            if (targetTab) {
+                targetTab.classList.add('active');
+            }
+        };
 
         // 设置时间范围
         function setTimeRange(chartName, range, element) {
@@ -650,7 +891,7 @@
         });
 
         socket.on('connected', (data) => {
-            console.log('已连接到服务器:', data);
+            // 连接成功，静默处理
         });
 
         socket.on('system_stats', (data) => {
@@ -694,6 +935,10 @@
             const indicator = document.getElementById('statusIndicator');
             const status = document.getElementById('connectionStatus');
             
+            if (!indicator || !status) {
+                return;
+            }
+            
             if (connected) {
                 indicator.className = 'status-indicator status-connected';
                 status.textContent = '已连接';
@@ -701,6 +946,15 @@
                 indicator.className = 'status-indicator status-disconnected';
                 status.textContent = '已断开';
             }
+        }
+        
+        // 页面加载时初始化连接状态
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                updateConnectionStatus(false); // 初始状态为未连接
+            });
+        } else {
+            updateConnectionStatus(false); // 初始状态为未连接
         }
 
         // 更新统计数据
@@ -717,6 +971,25 @@
             document.getElementById('gpuMemoryTotal').textContent = stats.gpu_memory_total.toFixed(2);
         }
 
+        // 自动滚动状态
+        let autoScrollEnabled = true;
+
+        // 切换自动滚动
+        function toggleAutoScroll() {
+            autoScrollEnabled = !autoScrollEnabled;
+            const btn = document.getElementById('autoScrollBtn');
+            if (autoScrollEnabled) {
+                btn.textContent = '自动滚动: 开启';
+                btn.classList.remove('inactive');
+                // 如果开启自动滚动，立即滚动到底部
+                const logsContent = document.getElementById('logsContent');
+                logsContent.scrollTop = logsContent.scrollHeight;
+            } else {
+                btn.textContent = '自动滚动: 关闭';
+                btn.classList.add('inactive');
+            }
+        }
+
         // 添加日志行
         function addLogLine(line, type = 'info') {
             const logsContent = document.getElementById('logsContent');
@@ -728,11 +1001,14 @@
 
             const logLine = document.createElement('div');
             logLine.className = 'log-line ' + type;
-            logLine.textContent = line;
+            // 使用 innerHTML 来渲染 HTML 格式的日志（已由后端转换 ANSI 转义序列）
+            logLine.innerHTML = line;
             logsContent.appendChild(logLine);
 
-            // 自动滚动到底部
-            logsContent.scrollTop = logsContent.scrollHeight;
+            // 根据自动滚动状态决定是否滚动
+            if (autoScrollEnabled) {
+                logsContent.scrollTop = logsContent.scrollHeight;
+            }
 
             // 限制日志行数（保留最近1000行）
             const logLines = logsContent.querySelectorAll('.log-line');
@@ -747,17 +1023,19 @@
             logsContent.innerHTML = '<div class="empty-logs">日志已清空</div>';
         }
 
+        // 下载日志文件
+        function downloadLog() {
+            window.location.href = '/api/download/log';
+        }
+
+        // 下载CSV文件
+        function downloadCsv() {
+            window.location.href = '/api/download/csv';
+        }
+
         // 更新 CSV 数据
         function updateCsvData(data) {
-            // 使用JSON.stringify安全地打印对象
-            try {
-                console.log('收到CSV数据:', JSON.stringify(data, null, 2));
-            } catch (e) {
-                console.log('收到CSV数据:', data);
-            }
-            
             if (!data.columns || data.columns.length === 0) {
-                console.warn('CSV数据中没有列信息');
                 return;
             }
 
@@ -767,370 +1045,208 @@
             // 更新 CSV 路径显示
             if (data.csv_path) {
                 document.getElementById('csvPath').textContent = 'CSV路径: ' + data.csv_path;
+                // 显示下载按钮
+                document.getElementById('downloadCsvBtn').style.display = 'inline-block';
             }
 
-            // 更新数据
+            // 更新数据，确保是数字格式
             csvColumns = data.columns;
             if (data.data) {
-                csvData = data.data;
-                console.log('CSV数据:', csvData);
+                csvData = {};
+                // 确保所有数据都是数字格式
+                for (const col in data.data) {
+                    csvData[col] = data.data[col].map(v => {
+                        if (v === null || v === undefined) {
+                            return null;
+                        }
+                        const num = typeof v === 'string' ? parseFloat(v) : v;
+                        return isNaN(num) ? null : num;
+                    });
+                }
             }
             
+            // X轴值从0开始，都是整数
             if (data.x_axis_values) {
-                csvXAxisValues = data.x_axis_values;
+                csvXAxisValues = data.x_axis_values.map(v => {
+                    const num = typeof v === 'string' ? parseInt(v) : v;
+                    return isNaN(num) ? 0 : Math.floor(num);
+                });
             }
             
             if (data.batch_size) {
-                csvBatchSize = data.batch_size;
-            }
-            
-            // 安全地打印数据状态
-            try {
-                console.log('更新后的数据状态:', JSON.stringify({
-                    columns: csvColumns,
-                    dataKeys: Object.keys(csvData),
-                    xAxisValuesLength: csvXAxisValues.length,
-                    batchSize: csvBatchSize
-                }, null, 2));
-            } catch (e) {
-                console.log('更新后的数据状态:', {
-                    columns: csvColumns.length,
-                    dataKeysCount: Object.keys(csvData).length,
-                    xAxisValuesLength: csvXAxisValues.length,
-                    batchSize: csvBatchSize
-                });
+                csvBatchSize = typeof data.batch_size === 'string' ? parseFloat(data.batch_size) : data.batch_size;
             }
 
-            // 为每个列创建或更新图表
+            // 为每个列创建或更新图表（保持现有图表，只更新数据）
             const container = document.getElementById('csvChartsContainer');
-            container.innerHTML = '';
+            
+            // 如果是第一次加载，清空容器；否则保持现有图表
+            const isFirstLoad = !csvColumns || csvColumns.length === 0 || Object.keys(csvCharts).length === 0;
+            
+            if (isFirstLoad) {
+                container.innerHTML = '';
+            }
 
             csvColumns.forEach((col, index) => {
-                // 创建图表容器
-                const chartDiv = document.createElement('div');
-                chartDiv.className = 'chart-container';
-                chartDiv.id = `csvChartContainer_${col}`;
+                // 检查图表容器是否已存在
+                let chartDiv = document.getElementById(`csvChartContainer_${col}`);
                 
-                const chartHeader = document.createElement('div');
-                chartHeader.className = 'chart-header';
-                chartHeader.innerHTML = `
-                    <h2>${col}</h2>
-                    <div style="font-size: 14px; color: #666;">
-                        BATCH_SIZE: ${csvBatchSize}
-                    </div>
-                `;
-                
-                const chartWrapper = document.createElement('div');
-                chartWrapper.className = 'chart-wrapper';
-                const canvas = document.createElement('canvas');
-                canvas.id = `csvChart_${col}`;
-                chartWrapper.appendChild(canvas);
-                
-                chartDiv.appendChild(chartHeader);
-                chartDiv.appendChild(chartWrapper);
-                container.appendChild(chartDiv);
-
-                // 创建图表
-                if (!csvCharts[col]) {
-                    // 检查Chart.js是否加载
-                    if (typeof Chart === 'undefined') {
-                        console.error(`无法创建图表 ${col}: Chart.js 库未加载`);
-                        return;
-                    }
+                if (!chartDiv) {
+                    // 创建图表容器（仅当不存在时）
+                    chartDiv = document.createElement('div');
+                    chartDiv.className = 'chart-container';
+                    chartDiv.id = `csvChartContainer_${col}`;
                     
-                    const color = chartColors[index % chartColors.length];
-                    const ctx = canvas.getContext('2d');
+                    const chartHeader = document.createElement('div');
+                    chartHeader.className = 'chart-header';
+                    chartHeader.innerHTML = `<h2>${col}</h2>`;
                     
-                    if (!ctx) {
-                        console.error(`无法获取canvas上下文: csvChart_${col}`);
-                        return;
-                    }
+                    const chartWrapper = document.createElement('div');
+                    chartWrapper.className = 'chart-wrapper';
+                    const canvas = document.createElement('canvas');
+                    canvas.id = `csvChart_${col}`;
+                    chartWrapper.appendChild(canvas);
                     
-                    console.log(`创建图表: ${col}, canvas ID: csvChart_${col}`);
-                    
-                    try {
-                        // 设置canvas高分辨率渲染
-                        const dpr = window.devicePixelRatio || 1;
-                        const rect = canvas.getBoundingClientRect();
-                        canvas.width = rect.width * dpr;
-                        canvas.height = rect.height * dpr;
-                        ctx.scale(dpr, dpr);
-                        canvas.style.width = rect.width + 'px';
-                        canvas.style.height = rect.height + 'px';
-                        
-                        csvCharts[col] = new Chart(ctx, {
-                        type: 'line',
-                        data: {
-                            labels: [],
-                            datasets: [{
-                                label: col,
-                                data: [],
-                                borderColor: color,
-                                backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
-                                borderWidth: 2,
-                                tension: 0.4,
-                                fill: true,
-                                pointRadius: 4,
-                                pointHoverRadius: 6,
-                                pointBorderWidth: 2,
-                                pointBackgroundColor: color,
-                                pointBorderColor: '#fff',
-                                spanGaps: true,  // 允许跳过null值
-                                cubicInterpolationMode: 'monotone'  // 更平滑的曲线
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            animation: {
-                                duration: 0  // 禁用动画以提高性能
-                            },
-                            elements: {
-                                point: {
-                                    radius: 4,
-                                    hoverRadius: 6
-                                },
-                                line: {
-                                    borderWidth: 2,
-                                    tension: 0.4
-                                }
-                            },
-                            plugins: {
-                                legend: {
-                                    display: false
-                                },
-                                tooltip: {
-                                    mode: 'index',
-                                    intersect: false,
-                                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
-                                    titleColor: '#fff',
-                                    bodyColor: '#fff',
-                                    borderColor: color,
-                                    borderWidth: 1,
-                                    padding: 12,
-                                    displayColors: true,
-                                    callbacks: {
-                                        label: function(context) {
-                                            let label = context.dataset.label || '';
-                                            if (label) {
-                                                label += ': ';
-                                            }
-                                            if (context.parsed.y !== null) {
-                                                label += context.parsed.y.toFixed(4);
-                                            } else {
-                                                label += 'N/A';
-                                            }
-                                            return label;
-                                        }
-                                    }
-                                }
-                            },
-                            scales: {
-                                x: {
-                                    display: true,
-                                    title: {
-                                        display: true,
-                                        text: 'BATCH_SIZE * 行号',
-                                        font: {
-                                            size: 12,
-                                            weight: 'bold'
-                                        }
-                                    },
-                                    ticks: {
-                                        font: {
-                                            size: 11
-                                        },
-                                        maxRotation: 45,
-                                        minRotation: 0
-                                    },
-                                    grid: {
-                                        color: 'rgba(0, 0, 0, 0.1)',
-                                        lineWidth: 1
-                                    }
-                                },
-                                y: {
-                                    beginAtZero: false,
-                                    display: true,
-                                    title: {
-                                        display: true,
-                                        text: col,
-                                        font: {
-                                            size: 12,
-                                            weight: 'bold'
-                                        }
-                                    },
-                                    ticks: {
-                                        font: {
-                                            size: 11
-                                        },
-                                        callback: function(value) {
-                                            return value.toFixed(4);
-                                        }
-                                    },
-                                    grid: {
-                                        color: 'rgba(0, 0, 0, 0.1)',
-                                        lineWidth: 1
-                                    }
-                                }
-                            },
-                            interaction: {
-                                mode: 'nearest',
-                                axis: 'x',
-                                intersect: false
-                            }
-                        }
-                        });
-                        console.log(`图表 ${col} 创建完成`);
-                    } catch (error) {
-                        console.error(`创建图表 ${col} 时出错:`, error);
-                        // 显示错误信息
-                        chartWrapper.innerHTML = `<div style="padding: 20px; color: red;">图表创建失败: ${error.message}</div>`;
-                    }
+                    chartDiv.appendChild(chartHeader);
+                    chartDiv.appendChild(chartWrapper);
+                    container.appendChild(chartDiv);
                 }
-            });
-            
-            // 所有图表创建完成后，统一更新
-            csvColumns.forEach((col) => {
+
+                // 延迟创建或更新图表，确保DOM已渲染
                 setTimeout(() => {
-                    console.log(`准备更新图表: ${col}`);
+                    // 创建或更新图表
+                    if (!csvCharts[col]) {
+                        const color = chartColors[index % chartColors.length];
+                        const canvasElement = document.getElementById(`csvChart_${col}`);
+                        
+                        if (!canvasElement) {
+                            console.error(`Canvas元素不存在: csvChart_${col}`);
+                            return;
+                        }
+                        
+                        const ctx = canvasElement.getContext('2d');
+                        
+                        if (!ctx) {
+                            console.error(`无法获取canvas上下文: csvChart_${col}`);
+                            return;
+                        }
+                        
+                        // 参考system_monitor的实现方式
+                        try {
+                            csvCharts[col] = new Chart(ctx, {
+                                type: 'line',
+                                data: {
+                                    labels: [],
+                                    datasets: [{
+                                        label: col,
+                                        data: [],
+                                        borderColor: color,
+                                        backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+                                        tension: 0.4,
+                                        fill: true
+                                    }]
+                                },
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    plugins: {
+                                        legend: {
+                                            display: false
+                                        },
+                                        tooltip: {
+                                            mode: 'index',
+                                            intersect: false,
+                                        }
+                                    },
+                                    scales: {
+                                        x: {
+                                            display: true,
+                                            title: {
+                                                display: true,
+                                                text: (typeof csvXAxisName !== 'undefined' ? csvXAxisName : 'epoch'),
+                                                font: {
+                                                    size: 12,
+                                                    weight: 'bold'
+                                                }
+                                            },
+                                            ticks: {
+                                                stepSize: 1,
+                                                precision: 0
+                                            }
+                                        },
+                                        y: {
+                                            beginAtZero: false,
+                                            display: true,
+                                            title: {
+                                                display: true,
+                                                text: col,
+                                                font: {
+                                                    size: 12,
+                                                    weight: 'bold'
+                                                }
+                                            },
+                                            ticks: {
+                                                callback: function(value) {
+                                                    return value.toFixed(4);
+                                                }
+                                            }
+                                        }
+                                    },
+                                    interaction: {
+                                        mode: 'nearest',
+                                        axis: 'x',
+                                        intersect: false
+                                    }
+                                }
+                            });
+                        } catch (error) {
+                            console.error(`创建图表 ${col} 失败:`, error);
+                            return;
+                        }
+                    }
+                    
+                    // 更新图表数据（保持图表显示）
                     updateCsvChart(col);
-                }, 100);
+                }, isFirstLoad ? (100 * (index + 1)) : 50); // 首次加载延迟，更新时快速更新
             });
         }
 
-        // 更新单个 CSV 图表
+        // 更新单个 CSV 图表（参考system_monitor的实现）
         function updateCsvChart(columnName) {
             const chart = csvCharts[columnName];
             if (!chart) {
-                console.warn(`图表不存在: ${columnName}`);
                 return;
             }
 
-            // 安全地打印调试信息
-            try {
-                console.log(`更新图表 ${columnName}:`, JSON.stringify({
-                    hasData: !!csvData,
-                    hasColumnData: !!(csvData && csvData[columnName]),
-                    dataLength: csvData && csvData[columnName] ? csvData[columnName].length : 0,
-                    xAxisLength: csvXAxisValues.length,
-                    batchSize: csvBatchSize
-                }, null, 2));
-            } catch (e) {
-                console.log(`更新图表 ${columnName}:`, {
-                    hasData: !!csvData,
-                    hasColumnData: !!(csvData && csvData[columnName]),
-                    dataLength: csvData && csvData[columnName] ? csvData[columnName].length : 0,
-                    xAxisLength: csvXAxisValues.length,
-                    batchSize: csvBatchSize
-                });
-            }
-
             if (!csvData || !csvData[columnName]) {
-                console.warn(`数据不存在: ${columnName}`, csvData);
                 return;
             }
             
             if (!csvXAxisValues || csvXAxisValues.length === 0) {
-                console.warn(`X轴数据不存在: ${columnName}`);
                 return;
             }
             
-            if (!Array.isArray(csvData[columnName])) {
-                console.warn(`列数据不是数组: ${columnName}`, csvData[columnName]);
+            // 确保数据长度匹配
+            const dataArray = csvData[columnName];
+            const xAxisArray = csvXAxisValues;
+            const minLength = Math.min(dataArray.length, xAxisArray.length);
+            
+            if (minLength === 0) {
                 return;
             }
             
-            // 检查是否有有效数据（非NaN和null）
-            const hasValidData = csvData[columnName].some(v => {
-                return v !== null && v !== undefined && !isNaN(v) && (typeof v === 'number');
-            });
+            // 生成标签：X轴从0开始，都是整数
+            const labels = xAxisArray.slice(0, minLength).map(x => String(x));
             
-            if (!hasValidData && csvData[columnName].length > 0) {
-                console.warn(`列数据全部为空或无效: ${columnName}，跳过此图表`);
-                // 对于全为null的列，不显示图表，显示提示信息
-                const container = document.getElementById(`csvChartContainer_${columnName}`);
-                if (container) {
-                    const chartWrapper = container.querySelector('.chart-wrapper');
-                    if (chartWrapper) {
-                        chartWrapper.innerHTML = `<div style="padding: 40px; text-align: center; color: #999;">
-                            <p>此列数据为空</p>
-                            <p style="font-size: 12px; margin-top: 10px;">该列的所有值都是 null</p>
-                        </div>`;
-                    }
-                }
-                return;
-            }
+            // 获取Y轴数据（过滤null值用于计算范围）
+            const yData = dataArray.slice(0, minLength);
+            const validData = yData.filter(v => v !== null && v !== undefined && !isNaN(v));
             
-            if (csvData[columnName].length === 0) {
-                console.warn(`列数据数组为空: ${columnName}`);
-                return;
-            }
-            
-            // 确保数据长度和X轴长度匹配
-            if (csvData[columnName].length !== csvXAxisValues.length) {
-                console.warn(`数据长度不匹配: ${columnName}, 数据: ${csvData[columnName].length}, X轴: ${csvXAxisValues.length}`);
-                // 取较小的长度
-                const minLength = Math.min(csvData[columnName].length, csvXAxisValues.length);
-                const dataArray = csvData[columnName].slice(0, minLength);
-                const xAxisArray = csvXAxisValues.slice(0, minLength);
-                
-                // 生成标签：使用 BATCH_SIZE * 行号
-                const labels = xAxisArray.map((xValue) => {
-                    return `${xValue}`;
-                });
-                
-                chart.data.labels = labels;
-                chart.data.datasets[0].data = dataArray;
-                
-                // 动态调整 Y 轴范围（过滤掉 NaN）
-                const validData = dataArray.filter(v => !isNaN(v) && v !== null && v !== undefined);
-                if (validData.length > 0) {
-                    const maxData = Math.max(...validData);
-                    const minData = Math.min(...validData);
-                    const range = maxData - minData;
-                    if (range > 0) {
-                        chart.options.scales.y.max = maxData + range * 0.1;
-                        chart.options.scales.y.min = Math.max(0, minData - range * 0.1);
-                    } else {
-                        chart.options.scales.y.max = maxData * 1.1;
-                        chart.options.scales.y.min = Math.max(0, maxData * 0.9);
-                    }
-                } else {
-                    chart.options.scales.y.max = 100;
-                    chart.options.scales.y.min = 0;
-                }
-                
-                chart.update();
-                console.log(`图表 ${columnName} 已更新（长度不匹配情况）`);
-                return;
-            }
-
-            // 生成标签：使用 BATCH_SIZE * 行号
-            const labels = csvXAxisValues.map((xValue) => {
-                return `${xValue}`;
-            });
-
+            // 更新图表数据
             chart.data.labels = labels;
-            chart.data.datasets[0].data = csvData[columnName];
+            chart.data.datasets[0].data = yData;
             
-            console.log(`图表 ${columnName} 数据:`, {
-                labelsCount: labels.length,
-                dataCount: csvData[columnName].length,
-                firstFewLabels: labels.slice(0, 5),
-                firstFewData: csvData[columnName].slice(0, 5)
-            });
-            
-            // 动态调整 Y 轴范围（过滤掉 NaN 和 null 值）
-            const validData = csvData[columnName].filter(v => {
-                return v !== null && v !== undefined && !isNaN(v) && (typeof v === 'number');
-            });
-            
-            console.log(`图表 ${columnName} 有效数据:`, {
-                validDataCount: validData.length,
-                totalDataCount: csvData[columnName].length,
-                firstFewValid: validData.slice(0, 5)
-            });
-            
+            // 动态调整Y轴范围
             if (validData.length > 0) {
                 const maxData = Math.max(...validData);
                 const minData = Math.min(...validData);
@@ -1139,24 +1255,18 @@
                     chart.options.scales.y.max = maxData + range * 0.1;
                     chart.options.scales.y.min = Math.max(0, minData - range * 0.1);
                 } else {
-                    // 如果所有值相同，设置一个合理的范围
                     chart.options.scales.y.max = maxData * 1.1;
                     chart.options.scales.y.min = Math.max(0, maxData * 0.9);
                 }
-                console.log(`图表 ${columnName} Y轴范围:`, {
-                    min: chart.options.scales.y.min,
-                    max: chart.options.scales.y.max
-                });
-            } else {
-                // 如果没有有效数据，设置默认范围
-                chart.options.scales.y.max = 100;
-                chart.options.scales.y.min = 0;
-                console.warn(`图表 ${columnName} 没有有效数据，使用默认Y轴范围`);
             }
             
-            // 强制更新图表（使用默认动画）
-            chart.update();
-            console.log(`图表 ${columnName} 已更新，数据点: ${csvData[columnName].length}`);
+            // X轴范围不再统一设置，每个图表独立
+            
+            try {
+                chart.update('none');
+            } catch (error) {
+                console.error(`更新图表 ${columnName} 失败:`, error);
+            }
         }
 
         // 设置 CSV 图表时间范围（已废弃，保留以兼容）
@@ -1165,12 +1275,15 @@
             updateCsvChart(columnName);
         }
 
+
         // 加载初始日志
         fetch('/api/logs')
             .then(response => response.json())
             .then(data => {
                 if (data.log_path) {
                     document.getElementById('logPath').textContent = '日志路径: ' + data.log_path;
+                    // 显示下载按钮
+                    document.getElementById('downloadLogBtn').style.display = 'inline-block';
                 }
                 if (data.logs && data.logs.length > 0) {
                     const logsContent = document.getElementById('logsContent');
@@ -1181,22 +1294,105 @@
                 }
             })
             .catch(error => {
-                console.error('加载日志失败:', error);
+                // 静默处理日志加载错误
             });
 
         // 加载初始 CSV 数据
         fetch('/api/csv')
             .then(response => response.json())
             .then(data => {
-                if (data.error) {
-                    console.log('CSV 未设置或不存在');
-                } else {
+                if (!data.error) {
                     updateCsvData(data);
                 }
             })
             .catch(error => {
-                console.error('加载 CSV 失败:', error);
+                // 静默处理CSV加载错误
             });
+
+        // 设置相关函数
+        function openSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.style.display = 'block';
+            
+            // 加载当前配置
+            fetch('/api/config')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('logPathInput').value = data.log_path || '';
+                    document.getElementById('csvPathInput').value = data.csv_path || '';
+                })
+                .catch(error => {
+                    console.error('加载配置失败:', error);
+                });
+        }
+
+        function closeSettings() {
+            document.getElementById('settingsModal').style.display = 'none';
+        }
+
+        function saveSettings(event) {
+            event.preventDefault();
+            
+            const logPath = document.getElementById('logPathInput').value.trim();
+            const csvPath = document.getElementById('csvPathInput').value.trim();
+            
+            fetch('/api/config', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    log_path: logPath,
+                    csv_path: csvPath
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('配置已保存！\n\n注意：需要重启应用才能应用新配置。');
+                    closeSettings();
+                } else {
+                    alert('保存失败: ' + (data.error || '未知错误'));
+                }
+            })
+            .catch(error => {
+                alert('保存失败: ' + error.message);
+            });
+        }
+
+        // 点击模态框外部关闭
+        window.onclick = function(event) {
+            const modal = document.getElementById('settingsModal');
+            if (event.target === modal) {
+                closeSettings();
+            }
+        }
     </script>
+
+    <!-- 设置模态框 -->
+    <div id="settingsModal" class="settings-modal">
+        <div class="settings-modal-content">
+            <div class="settings-modal-header">
+                <h2>路径设置</h2>
+                <button class="close-btn" onclick="closeSettings()">&times;</button>
+            </div>
+            <form id="settingsForm" onsubmit="saveSettings(event)">
+                <div class="settings-form-group">
+                    <label for="logPathInput">日志文件路径 (LOG_PATH):</label>
+                    <input type="text" id="logPathInput" name="log_path" placeholder="/path/to/logfile.log">
+                    <small style="color: #666; font-size: 12px;">留空则不监控日志文件</small>
+                </div>
+                <div class="settings-form-group">
+                    <label for="csvPathInput">CSV文件路径 (CSV_PATH):</label>
+                    <input type="text" id="csvPathInput" name="csv_path" placeholder="/path/to/data.csv">
+                    <small style="color: #666; font-size: 12px;">留空则不监控CSV文件</small>
+                </div>
+                <div class="settings-form-actions">
+                    <button type="button" class="settings-cancel-btn" onclick="closeSettings()">取消</button>
+                    <button type="submit" class="settings-save-btn">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>
