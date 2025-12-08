@@ -330,7 +330,7 @@
             background: rgba(255, 255, 255, 0.2);
             border-radius: 4px;
         }
-        
+
         .chart-header {
             display: flex;
             justify-content: space-between;
@@ -509,7 +509,7 @@
                 </h1>
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <button class="settings-btn" onclick="openSettings()">设置</button>
-                    <div id="connectionStatus">连接中...</div>
+                <div id="connectionStatus">连接中...</div>
                 </div>
             </div>
             <div class="nav-tabs">
@@ -600,7 +600,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 15px;">
                     <h2 style="color: #333; margin: 0;">CSV 数据可视化</h2>
                     <div>
-                        <span class="log-path" id="csvPath">CSV路径: 未设置</span>
+                    <span class="log-path" id="csvPath">CSV路径: 未设置</span>
                         <button class="download-btn" id="downloadCsvBtn" onclick="downloadCsv()" style="display: none; margin-left: 10px;">下载CSV</button>
                     </div>
                 </div>
@@ -681,7 +681,7 @@
         
         // 当前系统统计数据（用于GPU图表更新）
         let currentStats = {};
-        
+
         // 颜色列表，用于不同列的图表
         const chartColors = [
             'rgb(75, 192, 192)', 'rgb(255, 99, 132)', 'rgb(255, 206, 86)',
@@ -791,7 +791,7 @@
             const targetTab = document.getElementById(tabName + 'Tab');
             if (targetTab) {
                 targetTab.classList.add('active');
-            }
+        }
         };
 
         // 设置时间范围
@@ -946,15 +946,19 @@
             // 保存当前统计数据，供GPU图表使用
             currentStats = stats;
             
+            // 更新文本显示
             document.getElementById('cpuValue').textContent = stats.cpu.toFixed(1);
             document.getElementById('cpuCores').textContent = stats.cpu_cores || 0;
             document.getElementById('memoryValue').textContent = stats.memory.toFixed(1);
             document.getElementById('memoryUsed').textContent = stats.memory_used.toFixed(2);
             document.getElementById('memoryTotal').textContent = stats.memory_total.toFixed(2);
             
-            // 更新GPU统计卡片（为每个GPU创建独立的卡片）
+            // 更新GPU统计卡片
             updateGpuStats(stats);
         }
+        
+        // GPU柱状图存储
+        const gpuBarCharts = {};
         
         // 更新GPU统计卡片
         function updateGpuStats(stats) {
@@ -965,67 +969,193 @@
             // 清空容器
             container.innerHTML = '';
             
-            // 为每个GPU创建统计卡片
-            gpuIds.forEach(gpuId => {
-                const gpuData = gpus[gpuId];
-                const gpuName = gpuData.gpu_name || `GPU ${gpuId}`;
-                
-                // GPU使用率卡片
-                const gpuCard = document.createElement('div');
-                gpuCard.className = 'stat-card';
-                gpuCard.innerHTML = `
-                    <h3>${gpuName} 使用率</h3>
-                    <div class="stat-value">
-                        <span id="gpu_${gpuId}_value">${gpuData.gpu.toFixed(1)}</span><span class="stat-unit">%</span>
-                    </div>
-                `;
-                container.appendChild(gpuCard);
-                
-                // GPU显存使用率卡片
-                const gpuMemoryCard = document.createElement('div');
-                gpuMemoryCard.className = 'stat-card';
-                gpuMemoryCard.innerHTML = `
-                    <h3>${gpuName} 显存使用率</h3>
-                    <div class="stat-value">
-                        <span id="gpu_${gpuId}_memory_value">${gpuData.gpu_memory.toFixed(1)}</span><span class="stat-unit">%</span>
-                    </div>
-                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
-                        <span id="gpu_${gpuId}_memory_used">${gpuData.gpu_memory_used.toFixed(2)}</span> GB / <span id="gpu_${gpuId}_memory_total">${gpuData.gpu_memory_total.toFixed(2)}</span> GB
-                    </div>
-                `;
-                container.appendChild(gpuMemoryCard);
-            });
+            if (gpuIds.length === 0) {
+                return;
+            }
             
-            // 更新每个GPU的数值
-            gpuIds.forEach(gpuId => {
-                // 尝试多种方式获取GPU数据
-                const gpuIdStr = String(gpuId);
-                let gpuData = gpus[gpuId] || gpus[gpuIdStr];
+            // 1. GPU(所有) - 显示所有GPU的平均使用率
+            const allGpuCard = document.createElement('div');
+            allGpuCard.className = 'stat-card';
+            allGpuCard.innerHTML = `
+                <h3>GPU(所有)</h3>
+                <div class="stat-value">
+                    <span id="allGpuValue">${stats.gpu ? stats.gpu.toFixed(1) : '0'}</span><span class="stat-unit">%</span>
+                </div>
+            `;
+            container.appendChild(allGpuCard);
+            
+            // 2. 显存(所有) - 显示所有GPU的平均显存使用量
+            const allGpuMemoryCard = document.createElement('div');
+            allGpuMemoryCard.className = 'stat-card';
+            allGpuMemoryCard.innerHTML = `
+                <h3>显存(所有)</h3>
+                <div class="stat-value">
+                    <span id="allGpuMemoryValue">${stats.gpu_memory_used ? stats.gpu_memory_used.toFixed(2) : '0'}</span><span class="stat-unit"> GB</span>
+                </div>
+                <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                    / <span id="allGpuMemoryTotal">${stats.gpu_memory_total ? stats.gpu_memory_total.toFixed(2) : '0'}</span> GB
+                </div>
+            `;
+            container.appendChild(allGpuMemoryCard);
+            
+            // 3. 多卡时显示柱状图，统计每张卡的显存和内存
+            if (gpuIds.length > 1) {
+                // GPU使用率柱状图
+                const gpuBarCard = document.createElement('div');
+                gpuBarCard.className = 'stat-card';
+                gpuBarCard.style.gridColumn = 'span 2'; // 占据两列
+                gpuBarCard.innerHTML = `
+                    <h3>GPU使用率</h3>
+                    <div style="height: 200px; position: relative;">
+                        <canvas id="allGpusBarChart"></canvas>
+                    </div>
+                `;
+                container.appendChild(gpuBarCard);
                 
-                // 如果还是找不到，尝试通过原始key查找
-                if (!gpuData) {
-                    const originalKeys = Object.keys(gpus);
-                    const matchingKey = originalKeys.find(k => {
-                        const kNum = parseInt(k);
-                        return (kNum === gpuId) || (k === gpuIdStr) || (k === String(gpuId));
+                // 显存使用量柱状图
+                const memoryBarCard = document.createElement('div');
+                memoryBarCard.className = 'stat-card';
+                memoryBarCard.style.gridColumn = 'span 2'; // 占据两列
+                memoryBarCard.innerHTML = `
+                    <h3>显存使用量</h3>
+                    <div style="height: 200px; position: relative;">
+                        <canvas id="allGpusMemoryBarChart"></canvas>
+                    </div>
+                `;
+                container.appendChild(memoryBarCard);
+                
+                // 创建或更新GPU使用率柱状图
+                const gpuBarCtx = document.getElementById('allGpusBarChart');
+                if (gpuBarCtx && !gpuBarCharts['allGpusBarChart']) {
+                    const ctx = gpuBarCtx.getContext('2d');
+                    gpuBarCharts['allGpusBarChart'] = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: [],
+                            datasets: [{
+                                label: 'GPU使用率',
+                                data: [],
+                                backgroundColor: 'rgb(255, 206, 86)',
+                                borderColor: 'rgb(255, 206, 86)',
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            indexAxis: 'y',
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            return '使用率: ' + context.parsed.x.toFixed(1) + '%';
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    beginAtZero: true,
+                                    max: 100,
+                                    ticks: {
+                                        callback: function(value) {
+                                            return value + '%';
+                                        }
+                                    }
+                                },
+                                y: {
+                                    ticks: {
+                                        callback: function(value, index) {
+                                            return (index + 1) + '卡';
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     });
-                    if (matchingKey) {
-                        gpuData = gpus[matchingKey];
-                    }
                 }
                 
-                if (!gpuData) return;
+                // 创建或更新显存使用量柱状图
+                const memoryBarCtx = document.getElementById('allGpusMemoryBarChart');
+                if (memoryBarCtx && !gpuBarCharts['allGpusMemoryBarChart']) {
+                    const ctx = memoryBarCtx.getContext('2d');
+                    gpuBarCharts['allGpusMemoryBarChart'] = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: [],
+                            datasets: [{
+                                label: '显存使用量',
+                                data: [],
+                                backgroundColor: 'rgb(153, 102, 255)',
+                                borderColor: 'rgb(153, 102, 255)',
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            indexAxis: 'y',
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(context) {
+                                            return '使用量: ' + context.parsed.x.toFixed(2) + ' GB';
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    beginAtZero: true,
+                                    ticks: {
+                                        callback: function(value) {
+                                            return value.toFixed(2) + ' GB';
+                                        }
+                                    }
+                                },
+                                y: {
+                                    ticks: {
+                                        callback: function(value, index) {
+                                            return (index + 1) + '卡';
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
                 
-                const valueEl = document.getElementById(`gpu_${gpuId}_value`);
-                const memoryValueEl = document.getElementById(`gpu_${gpuId}_memory_value`);
-                const memoryUsedEl = document.getElementById(`gpu_${gpuId}_memory_used`);
-                const memoryTotalEl = document.getElementById(`gpu_${gpuId}_memory_total`);
+                // 更新柱状图数据
+                if (gpuBarCharts['allGpusBarChart']) {
+                    const labels = gpuIds.map((id, index) => (index + 1) + '卡');
+                    const gpuData = gpuIds.map(id => {
+                        const gpuIdStr = String(id);
+                        const gpuData = gpus[id] || gpus[gpuIdStr];
+                        return gpuData ? gpuData.gpu : 0;
+                    });
+                    gpuBarCharts['allGpusBarChart'].data.labels = labels;
+                    gpuBarCharts['allGpusBarChart'].data.datasets[0].data = gpuData;
+                    gpuBarCharts['allGpusBarChart'].update('none');
+                }
                 
-                if (valueEl) valueEl.textContent = gpuData.gpu.toFixed(1);
-                if (memoryValueEl) memoryValueEl.textContent = gpuData.gpu_memory.toFixed(1);
-                if (memoryUsedEl) memoryUsedEl.textContent = gpuData.gpu_memory_used.toFixed(2);
-                if (memoryTotalEl) memoryTotalEl.textContent = gpuData.gpu_memory_total.toFixed(2);
-            });
+                if (gpuBarCharts['allGpusMemoryBarChart']) {
+                    const labels = gpuIds.map((id, index) => (index + 1) + '卡');
+                    const memoryData = gpuIds.map(id => {
+                        const gpuIdStr = String(id);
+                        const gpuData = gpus[id] || gpus[gpuIdStr];
+                        return gpuData ? gpuData.gpu_memory_used : 0;
+                    });
+                    gpuBarCharts['allGpusMemoryBarChart'].data.labels = labels;
+                    gpuBarCharts['allGpusMemoryBarChart'].data.datasets[0].data = memoryData;
+                    gpuBarCharts['allGpusMemoryBarChart'].update('none');
+                }
+            }
         }
         
         // 更新或创建GPU图表
@@ -1097,20 +1227,20 @@
                 // 所有GPU使用率汇总图
                 const allGpuChartId = 'all_gpus_gpu';
                 if (!gpuCharts[allGpuChartId]) {
-                    createAllGpusChart('gpu', `GPU使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, 'rgb(255, 206, 86)', gpuModel, cudaVersion);
+                    createAllGpusChart('gpu', `GPU使用率 (${gpuIds.map((id, index) => `${index + 1}卡`).join(', ')})`, 'rgb(255, 206, 86)', gpuModel, cudaVersion);
                 } else {
                     // 更新图表标题和GPU信息
-                    updateAllGpusChartHeader(allGpuChartId, `GPU使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, gpuModel, cudaVersion);
+                    updateAllGpusChartHeader(allGpuChartId, `GPU使用率 (${gpuIds.map((id, index) => `${index + 1}卡`).join(', ')})`, gpuModel, cudaVersion);
                 }
                 updateAllGpusChart('gpu', gpuIds);
                 
                 // 所有GPU显存汇总图
                 const allGpuMemoryChartId = 'all_gpus_memory';
                 if (!gpuCharts[allGpuMemoryChartId]) {
-                    createAllGpusChart('memory', `GPU显存使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, 'rgb(153, 102, 255)', gpuModel, cudaVersion);
+                    createAllGpusChart('memory', `显存使用量 (${gpuIds.map((id, index) => `${index + 1}卡`).join(', ')})`, 'rgb(153, 102, 255)', gpuModel, cudaVersion);
                 } else {
                     // 更新图表标题和GPU信息
-                    updateAllGpusChartHeader(allGpuMemoryChartId, `GPU显存使用率 (${gpuIds.map(id => `GPU${id}`).join(', ')})`, gpuModel, cudaVersion);
+                    updateAllGpusChartHeader(allGpuMemoryChartId, `显存使用量 (${gpuIds.map((id, index) => `${index + 1}卡`).join(', ')})`, gpuModel, cudaVersion);
                 }
                 updateAllGpusChart('memory', gpuIds);
             } else {
@@ -1124,7 +1254,7 @@
                 
                 const allGpuMemoryChartId = 'all_gpus_memory';
                 if (!gpuCharts[allGpuMemoryChartId]) {
-                    createAllGpusChart('memory', '所有GPU显存使用率', 'rgb(153, 102, 255)');
+                    createAllGpusChart('memory', '所有GPU显存使用量', 'rgb(153, 102, 255)');
                 }
                 updateAllGpusChart('memory', gpuIds);
                 
@@ -1303,7 +1433,7 @@
                         },
                         y: {
                             beginAtZero: true,
-                            max: 100,
+                            max: type === 'memory' ? null : 100,  // 显存图表不限制最大值
                             display: true,
                             title: {
                                 display: true,
@@ -1311,6 +1441,15 @@
                                 font: {
                                     size: 12,
                                     weight: 'bold'
+                                }
+                            },
+                            ticks: {
+                                callback: function(value) {
+                                    if (type === 'memory') {
+                                        return value.toFixed(2) + ' GB';
+                                    } else {
+                                        return value.toFixed(1) + '%';
+                                    }
                                 }
                             }
                         }
@@ -1334,7 +1473,9 @@
             
             const range = timeRangeState[chartId] || '1h';
             const history = range === '1h' ? history1h : historyAll;
+            // 显存图表显示使用量（GB），GPU图表显示使用率（%）
             const dataKey = type === 'gpu' ? 'gpu' : 'gpu_memory';
+            const isMemoryChart = type === 'memory';
             const timestamps = history.timestamps || [];
             
             // 如果没有时间戳，使用空数组
@@ -1394,18 +1535,28 @@
                     }
                 }
                 
-                // 获取GPU名称
-                const gpuName = (currentStats.gpus && currentStats.gpus[gpuId] ? currentStats.gpus[gpuId].gpu_name : null) ||
-                                (currentStats.gpus && currentStats.gpus[gpuIdStr] ? currentStats.gpus[gpuIdStr].gpu_name : null) ||
-                                `GPU ${gpuId}`;
+                // 获取GPU名称（使用"1卡"、"2卡"格式）
+                const gpuName = `${index + 1}卡`;
+                
+                // 如果是显存图表，将使用率转换为使用量（GB）
+                let chartData = gpuHistory;
+                if (type === 'memory' && currentStats.gpus) {
+                    const currentGpuData = currentStats.gpus[gpuId] || currentStats.gpus[gpuIdStr];
+                    if (currentGpuData && currentGpuData.gpu_memory_total) {
+                        // 将使用率（%）转换为使用量（GB）
+                        chartData = gpuHistory.map(usagePercent => {
+                            return (usagePercent / 100) * currentGpuData.gpu_memory_total;
+                        });
+                    }
+                }
                 
                 const color = gpuColors[index % gpuColors.length];
-                const minLength = Math.min(gpuHistory.length, labels.length);
+                const minLength = Math.min(chartData.length, labels.length);
                 
-                if (minLength > 0 && gpuHistory.length > 0) {
+                if (minLength > 0 && chartData.length > 0) {
                     datasets.push({
                         label: gpuName,
-                        data: gpuHistory.slice(0, minLength),
+                        data: chartData.slice(0, minLength),
                         borderColor: color,
                         backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
                         tension: 0.4,
@@ -1431,7 +1582,7 @@
         function createGpuChart(gpuId, type, gpuName, color) {
             const container = document.getElementById('gpuChartsContainer');
             const chartId = `gpu_${gpuId}_${type}`;
-            const title = type === 'gpu' ? `${gpuName} 使用率` : `${gpuName} 显存使用率`;
+            const title = type === 'gpu' ? `${gpuName} 使用率` : `${gpuName} 显存使用量`;
             
             // 检查是否已存在
             if (document.getElementById(`chartContainer_${chartId}`)) {
@@ -1574,7 +1725,7 @@
 
             // 根据自动滚动状态决定是否滚动
             if (autoScrollEnabled) {
-                logsContent.scrollTop = logsContent.scrollHeight;
+            logsContent.scrollTop = logsContent.scrollHeight;
             }
 
             // 限制日志行数（保留最近1000行）
@@ -1651,7 +1802,7 @@
             const isFirstLoad = !csvColumns || csvColumns.length === 0 || Object.keys(csvCharts).length === 0;
             
             if (isFirstLoad) {
-                container.innerHTML = '';
+            container.innerHTML = '';
             }
 
             csvColumns.forEach((col, index) => {
@@ -1661,117 +1812,117 @@
                 if (!chartDiv) {
                     // 创建图表容器（仅当不存在时）
                     chartDiv = document.createElement('div');
-                    chartDiv.className = 'chart-container';
-                    chartDiv.id = `csvChartContainer_${col}`;
-                    
-                    const chartHeader = document.createElement('div');
-                    chartHeader.className = 'chart-header';
+                chartDiv.className = 'chart-container';
+                chartDiv.id = `csvChartContainer_${col}`;
+                
+                const chartHeader = document.createElement('div');
+                chartHeader.className = 'chart-header';
                     chartHeader.innerHTML = `<h2>${col}</h2>`;
-                    
-                    const chartWrapper = document.createElement('div');
-                    chartWrapper.className = 'chart-wrapper';
-                    const canvas = document.createElement('canvas');
-                    canvas.id = `csvChart_${col}`;
-                    chartWrapper.appendChild(canvas);
-                    
-                    chartDiv.appendChild(chartHeader);
-                    chartDiv.appendChild(chartWrapper);
-                    container.appendChild(chartDiv);
+                
+                const chartWrapper = document.createElement('div');
+                chartWrapper.className = 'chart-wrapper';
+                const canvas = document.createElement('canvas');
+                canvas.id = `csvChart_${col}`;
+                chartWrapper.appendChild(canvas);
+                
+                chartDiv.appendChild(chartHeader);
+                chartDiv.appendChild(chartWrapper);
+                container.appendChild(chartDiv);
                 }
 
                 // 延迟创建或更新图表，确保DOM已渲染
                 setTimeout(() => {
                     // 创建或更新图表
-                    if (!csvCharts[col]) {
+                if (!csvCharts[col]) {
                         const color = chartColors[index % chartColors.length];
                         const canvasElement = document.getElementById(`csvChart_${col}`);
                         
                         if (!canvasElement) {
                             console.error(`Canvas元素不存在: csvChart_${col}`);
-                            return;
-                        }
-                        
-                        const ctx = canvasElement.getContext('2d');
-                        
-                        if (!ctx) {
-                            console.error(`无法获取canvas上下文: csvChart_${col}`);
-                            return;
-                        }
-                        
-                        // 参考system_monitor的实现方式
-                        try {
-                            csvCharts[col] = new Chart(ctx, {
-                                type: 'line',
-                                data: {
-                                    labels: [],
-                                    datasets: [{
-                                        label: col,
-                                        data: [],
-                                        borderColor: color,
-                                        backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
-                                        tension: 0.4,
-                                        fill: true
-                                    }]
-                                },
-                                options: {
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    plugins: {
-                                        legend: {
-                                            display: false
-                                        },
-                                        tooltip: {
-                                            mode: 'index',
-                                            intersect: false,
-                                        }
-                                    },
-                                    scales: {
-                                        x: {
-                                            display: true,
-                                            title: {
-                                                display: true,
-                                                text: (typeof csvXAxisName !== 'undefined' ? csvXAxisName : 'epoch'),
-                                                font: {
-                                                    size: 12,
-                                                    weight: 'bold'
-                                                }
-                                            },
-                                            ticks: {
-                                                stepSize: 1,
-                                                precision: 0
-                                            }
-                                        },
-                                        y: {
-                                            beginAtZero: false,
-                                            display: true,
-                                            title: {
-                                                display: true,
-                                                text: col,
-                                                font: {
-                                                    size: 12,
-                                                    weight: 'bold'
-                                                }
-                                            },
-                                            ticks: {
-                                                callback: function(value) {
-                                                    return value.toFixed(4);
-                                                }
-                                            }
-                                        }
-                                    },
-                                    interaction: {
-                                        mode: 'nearest',
-                                        axis: 'x',
-                                        intersect: false
-                                    }
-                                }
-                            });
-                        } catch (error) {
-                            console.error(`创建图表 ${col} 失败:`, error);
-                            return;
-                        }
+                        return;
                     }
                     
+                        const ctx = canvasElement.getContext('2d');
+                    
+                    if (!ctx) {
+                        console.error(`无法获取canvas上下文: csvChart_${col}`);
+                        return;
+                    }
+                    
+                        // 参考system_monitor的实现方式
+                        try {
+                        csvCharts[col] = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: [],
+                            datasets: [{
+                                label: col,
+                                data: [],
+                                borderColor: color,
+                                backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+                                tension: 0.4,
+                                        fill: true
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+                                tooltip: {
+                                    mode: 'index',
+                                    intersect: false,
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    display: true,
+                                    title: {
+                                        display: true,
+                                                text: (typeof csvXAxisName !== 'undefined' ? csvXAxisName : 'epoch'),
+                                        font: {
+                                            size: 12,
+                                            weight: 'bold'
+                                        }
+                                    },
+                                    ticks: {
+                                                stepSize: 1,
+                                                precision: 0
+                                    }
+                                },
+                                y: {
+                                    beginAtZero: false,
+                                    display: true,
+                                    title: {
+                                        display: true,
+                                        text: col,
+                                        font: {
+                                            size: 12,
+                                            weight: 'bold'
+                                        }
+                                    },
+                                    ticks: {
+                                        callback: function(value) {
+                                            return value.toFixed(4);
+                                        }
+                                    }
+                                }
+                            },
+                            interaction: {
+                                mode: 'nearest',
+                                axis: 'x',
+                                intersect: false
+                            }
+                        }
+                        });
+                    } catch (error) {
+                            console.error(`创建图表 ${col} 失败:`, error);
+                            return;
+                    }
+                }
+            
                     // 更新图表数据（保持图表显示）
                     updateCsvChart(col);
                 }, isFirstLoad ? (100 * (index + 1)) : 50); // 首次加载延迟，更新时快速更新
@@ -1810,21 +1961,21 @@
             const validData = yData.filter(v => v !== null && v !== undefined && !isNaN(v));
             
             // 更新图表数据
-            chart.data.labels = labels;
+                chart.data.labels = labels;
             chart.data.datasets[0].data = yData;
-            
+                
             // 动态调整Y轴范围
-            if (validData.length > 0) {
-                const maxData = Math.max(...validData);
-                const minData = Math.min(...validData);
-                const range = maxData - minData;
-                if (range > 0) {
-                    chart.options.scales.y.max = maxData + range * 0.1;
-                    chart.options.scales.y.min = Math.max(0, minData - range * 0.1);
-                } else {
-                    chart.options.scales.y.max = maxData * 1.1;
-                    chart.options.scales.y.min = Math.max(0, maxData * 0.9);
-                }
+                if (validData.length > 0) {
+                    const maxData = Math.max(...validData);
+                    const minData = Math.min(...validData);
+                    const range = maxData - minData;
+                    if (range > 0) {
+                        chart.options.scales.y.max = maxData + range * 0.1;
+                        chart.options.scales.y.min = Math.max(0, minData - range * 0.1);
+                    } else {
+                        chart.options.scales.y.max = maxData * 1.1;
+                        chart.options.scales.y.min = Math.max(0, maxData * 0.9);
+                    }
             }
             
             // X轴范围不再统一设置，每个图表独立
