@@ -5,3 +5,4 @@ nvidia-ml-py==12.535.108
 python-socketio==5.10.0
 eventlet==0.33.3
 
+requests

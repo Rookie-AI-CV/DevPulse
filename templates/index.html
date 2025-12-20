@@ -552,6 +552,60 @@
                     </div>
                 </div>
                 <!-- GPU统计卡片将在收到数据后动态生成并添加到stats-grid -->
+                
+                <!-- 磁盘I/O统计卡片 -->
+                <div class="stat-card">
+                    <h3>磁盘读取</h3>
+                    <div class="stat-value">
+                        <span id="diskReadSpeed">0</span><span class="stat-unit"> MB/s</span>
+                    </div>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        IOPS: <span id="diskReadIops">0</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <h3>磁盘写入</h3>
+                    <div class="stat-value">
+                        <span id="diskWriteSpeed">0</span><span class="stat-unit"> MB/s</span>
+                    </div>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        IOPS: <span id="diskWriteIops">0</span>
+                    </div>
+                </div>
+                
+                <!-- 网络I/O统计卡片 -->
+                <div class="stat-card">
+                    <h3>网络上传</h3>
+                    <div class="stat-value">
+                        <span id="networkSentSpeed">0</span><span class="stat-unit"> MB/s</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <h3>网络下载</h3>
+                    <div class="stat-value">
+                        <span id="networkRecvSpeed">0</span><span class="stat-unit"> MB/s</span>
+                    </div>
+                </div>
+                
+                <!-- 磁盘使用率统计卡片 -->
+                <div class="stat-card" id="diskSystemCard" style="display: none;">
+                    <h3>系统盘</h3>
+                    <div class="stat-value">
+                        <span id="diskSystemPercent">0</span><span class="stat-unit">%</span>
+                    </div>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <span id="diskSystemUsed">0</span> GB / <span id="diskSystemTotal">0</span> GB
+                    </div>
+                </div>
+                <div class="stat-card" id="diskDataCard" style="display: none;">
+                    <h3>数据盘</h3>
+                    <div class="stat-value">
+                        <span id="diskDataPercent">0</span><span class="stat-unit">%</span>
+                    </div>
+                    <div style="margin-top: 10px; font-size: 14px; color: #666;">
+                        <span id="diskDataUsed">0</span> GB / <span id="diskDataTotal">0</span> GB
+                    </div>
+                </div>
             </div>
 
             <!-- CPU 图表 -->
@@ -579,6 +633,34 @@
                 </div>
                 <div class="chart-wrapper">
                     <canvas id="memoryChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 磁盘I/O 图表 -->
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h2>磁盘I/O</h2>
+                    <div class="time-range-selector">
+                        <button class="time-range-btn active" onclick="setTimeRange('diskIoChart', '1h', this)">最近1小时</button>
+                        <button class="time-range-btn" onclick="setTimeRange('diskIoChart', 'all', this)">全部数据</button>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="diskIoChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 网络I/O 图表 -->
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h2>网络I/O</h2>
+                    <div class="time-range-selector">
+                        <button class="time-range-btn active" onclick="setTimeRange('networkIoChart', '1h', this)">最近1小时</button>
+                        <button class="time-range-btn" onclick="setTimeRange('networkIoChart', 'all', this)">全部数据</button>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="networkIoChart"></canvas>
                 </div>
             </div>
 
@@ -659,6 +741,10 @@
             memory: [],
             gpu: [],
             gpu_memory: [],
+            disk_read: [],
+            disk_write: [],
+            network_sent: [],
+            network_recv: [],
             timestamps: []
         };
 
@@ -667,6 +753,10 @@
             memory: [],
             gpu: [],
             gpu_memory: [],
+            disk_read: [],
+            disk_write: [],
+            network_sent: [],
+            network_recv: [],
             timestamps: []
         };
 
@@ -674,6 +764,8 @@
         const timeRangeState = {
             cpuChart: '1h',
             memoryChart: '1h',
+            diskIoChart: '1h',
+            networkIoChart: '1h',
             gpuChart: '1h',
             gpuMemoryChart: '1h'
         };
@@ -753,6 +845,99 @@
             return config;
         }
 
+        // 创建I/O图表配置函数（用于磁盘和网络，单位MB/s）
+        function createIoChartConfig(label, color, unit = 'MB/s') {
+            return {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: label,
+                        data: [],
+                        borderColor: color,
+                        backgroundColor: color.replace('rgb', 'rgba').replace(')', ', 0.1)'),
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toFixed(2) + ' ' + unit;
+                                }
+                            }
+                        }
+                    },
+                    interaction: {
+                        mode: 'nearest',
+                        axis: 'x',
+                        intersect: false
+                    }
+                }
+            };
+        }
+
+        // 创建多线图表配置函数（用于磁盘I/O和网络I/O的双线图）
+        function createMultiLineIoChartConfig(labels, colors, unit = 'MB/s') {
+            return {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: labels.map((label, index) => ({
+                        label: label,
+                        data: [],
+                        borderColor: colors[index],
+                        backgroundColor: colors[index].replace('rgb', 'rgba').replace(')', ', 0.1)'),
+                        tension: 0.4,
+                        fill: false
+                    }))
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toFixed(2) + ' ' + unit;
+                                }
+                            }
+                        }
+                    },
+                    interaction: {
+                        mode: 'nearest',
+                        axis: 'x',
+                        intersect: false
+                    }
+                }
+            };
+        }
+
         // 检查Chart.js是否加载
         function checkChartJsLoaded() {
             if (typeof Chart === 'undefined') {
@@ -775,6 +960,26 @@
         const memoryChart = new Chart(
             document.getElementById('memoryChart').getContext('2d'),
             createChartConfig('内存 (%)', 'rgb(255, 99, 132)', 100)
+        );
+
+        // 磁盘I/O图表（双线图：读取和写入）
+        const diskIoChart = new Chart(
+            document.getElementById('diskIoChart').getContext('2d'),
+            createMultiLineIoChartConfig(
+                ['读取速度', '写入速度'],
+                ['rgb(54, 162, 235)', 'rgb(255, 99, 132)'],
+                'MB/s'
+            )
+        );
+
+        // 网络I/O图表（双线图：上传和下载）
+        const networkIoChart = new Chart(
+            document.getElementById('networkIoChart').getContext('2d'),
+            createMultiLineIoChartConfig(
+                ['上传速度', '下载速度'],
+                ['rgb(255, 206, 86)', 'rgb(75, 192, 192)'],
+                'MB/s'
+            )
         );
 
         // GPU图表将在收到数据后动态创建
@@ -822,21 +1027,6 @@
             const range = timeRangeState[chartName];
             const history = range === 'all' ? historyAll : history1h;
             
-            let chart, dataKey, maxValue;
-            
-            switch(chartName) {
-                case 'cpuChart':
-                    chart = cpuChart;
-                    dataKey = 'cpu';
-                    maxValue = null;
-                    break;
-                case 'memoryChart':
-                    chart = memoryChart;
-                    dataKey = 'memory';
-                    maxValue = 100;
-                    break;
-            }
-
             if (!history || !history.timestamps || history.timestamps.length === 0) {
                 return;
             }
@@ -846,22 +1036,51 @@
                 return date.toLocaleTimeString();
             });
 
-            chart.data.labels = labels;
-            chart.data.datasets[0].data = history[dataKey];
+            let chart, dataKeys;
             
-            // 更新Y轴最大值（仅对CPU，动态调整）
-            if (dataKey === 'cpu') {
-                if (history[dataKey].length > 0) {
-                    const maxData = Math.max(...history[dataKey]);
-                    // 向上取整到合适的值，至少显示100%
-                    const calculatedMax = Math.max(100, Math.ceil(maxData / 100) * 100);
-                    chart.options.scales.y.max = calculatedMax;
-                } else {
-                    chart.options.scales.y.max = 100;
-                }
+            switch(chartName) {
+                case 'cpuChart':
+                    chart = cpuChart;
+                    chart.data.labels = labels;
+                    chart.data.datasets[0].data = history['cpu'];
+                    // 更新Y轴最大值（动态调整）
+                    if (history['cpu'].length > 0) {
+                        const maxData = Math.max(...history['cpu']);
+                        const calculatedMax = Math.max(100, Math.ceil(maxData / 100) * 100);
+                        chart.options.scales.y.max = calculatedMax;
+                    } else {
+                        chart.options.scales.y.max = 100;
+                    }
+                    chart.update('none');
+                    return;
+                    
+                case 'memoryChart':
+                    chart = memoryChart;
+                    chart.data.labels = labels;
+                    chart.data.datasets[0].data = history['memory'];
+                    chart.update('none');
+                    return;
+                    
+                case 'diskIoChart':
+                    chart = diskIoChart;
+                    chart.data.labels = labels;
+                    if (history['disk_read'] && history['disk_write']) {
+                        chart.data.datasets[0].data = history['disk_read'];
+                        chart.data.datasets[1].data = history['disk_write'];
+                    }
+                    chart.update('none');
+                    return;
+                    
+                case 'networkIoChart':
+                    chart = networkIoChart;
+                    chart.data.labels = labels;
+                    if (history['network_sent'] && history['network_recv']) {
+                        chart.data.datasets[0].data = history['network_sent'];
+                        chart.data.datasets[1].data = history['network_recv'];
+                    }
+                    chart.update('none');
+                    return;
             }
-            
-            chart.update('none');
         }
 
         // Socket.IO 事件处理
@@ -898,9 +1117,11 @@
                 history1h = data.history_1h;
             }
             
-            // 更新CPU和内存图表
+            // 更新所有图表
             updateChart('cpuChart');
             updateChart('memoryChart');
+            updateChart('diskIoChart');
+            updateChart('networkIoChart');
             
             // 更新或创建GPU图表（无论是否有GPU都调用，以便显示提示信息）
             updateGpuCharts(data.stats);
@@ -962,6 +1183,33 @@
             document.getElementById('memoryValue').textContent = stats.memory.toFixed(1);
             document.getElementById('memoryUsed').textContent = stats.memory_used.toFixed(2);
             document.getElementById('memoryTotal').textContent = stats.memory_total.toFixed(2);
+            
+            // 更新磁盘I/O显示
+            document.getElementById('diskReadSpeed').textContent = (stats.disk_read_speed || 0).toFixed(2);
+            document.getElementById('diskReadIops').textContent = (stats.disk_read_iops || 0).toFixed(0);
+            document.getElementById('diskWriteSpeed').textContent = (stats.disk_write_speed || 0).toFixed(2);
+            document.getElementById('diskWriteIops').textContent = (stats.disk_write_iops || 0).toFixed(0);
+            
+            // 更新网络I/O显示
+            document.getElementById('networkSentSpeed').textContent = (stats.network_sent_speed || 0).toFixed(2);
+            document.getElementById('networkRecvSpeed').textContent = (stats.network_recv_speed || 0).toFixed(2);
+            
+            // 更新磁盘使用率显示
+            if (stats.disk_system) {
+                const systemCard = document.getElementById('diskSystemCard');
+                systemCard.style.display = 'block';
+                document.getElementById('diskSystemPercent').textContent = stats.disk_system.percent.toFixed(1);
+                document.getElementById('diskSystemUsed').textContent = stats.disk_system.used.toFixed(2);
+                document.getElementById('diskSystemTotal').textContent = stats.disk_system.total.toFixed(2);
+            }
+            
+            if (stats.disk_data) {
+                const dataCard = document.getElementById('diskDataCard');
+                dataCard.style.display = 'block';
+                document.getElementById('diskDataPercent').textContent = stats.disk_data.percent.toFixed(1);
+                document.getElementById('diskDataUsed').textContent = stats.disk_data.used.toFixed(2);
+                document.getElementById('diskDataTotal').textContent = stats.disk_data.total.toFixed(2);
+            }
             
             // 更新GPU统计卡片
             updateGpuStats(stats);
