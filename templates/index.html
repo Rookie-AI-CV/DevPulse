@@ -6,6 +6,9 @@
     <title>DevPulse</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
     <script>
         // 提前定义全局函数，避免未定义错误
         function switchTab(tabName) {
@@ -15,7 +18,8 @@
                 const tabTexts = {
                     'performance': '性能监控',
                     'task': '任务监控',
-                    'csv': 'CSV监控'
+                    'csv': 'CSV监控',
+                    'terminal': '终端'
                 };
                 if (tab.textContent === tabTexts[tabName]) {
                     tab.classList.add('active');
@@ -508,6 +512,53 @@
             text-align: center;
             padding: 50px;
         }
+
+        /* 终端样式 */
+        .terminal-container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            height: calc(100vh - 200px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .terminal-header h2 {
+            color: #333;
+            margin: 0;
+        }
+
+        .terminal-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-left: 10px;
+            transition: background 0.3s;
+        }
+
+        .terminal-btn:hover {
+            background: #5568d3;
+        }
+
+        #terminal {
+            flex: 1;
+            background: #1e1e1e;
+            border-radius: 5px;
+            padding: 10px;
+            overflow: hidden;
+        }
     </style>
 </head>
 <body>
@@ -527,6 +578,7 @@
                 <button class="nav-tab active" onclick="switchTab('performance')">性能监控</button>
                 <button class="nav-tab" onclick="switchTab('task')">任务监控</button>
                 <button class="nav-tab" id="csvTabBtn" onclick="switchTab('csv')" style="display: none;">CSV监控</button>
+                <button class="nav-tab" onclick="switchTab('terminal')">终端</button>
             </div>
         </div>
 
@@ -699,6 +751,20 @@
                 <div id="csvChartsContainer">
                     <div class="empty-logs">等待 CSV 数据...</div>
                 </div>
+            </div>
+        </div>
+
+        <!-- 终端标签页 -->
+        <div id="terminalTab" class="tab-content">
+            <div class="terminal-container">
+                <div class="terminal-header">
+                    <h2>终端</h2>
+                    <div>
+                        <button class="terminal-btn" onclick="clearTerminal()">清空终端</button>
+                        <button class="terminal-btn" onclick="restartTerminal()">重启终端</button>
+                    </div>
+                </div>
+                <div id="terminal"></div>
             </div>
         </div>
     </div>
@@ -992,7 +1058,8 @@
                 const tabTexts = {
                     'performance': '性能监控',
                     'task': '任务监控',
-                    'csv': 'CSV监控'
+                    'csv': 'CSV监控',
+                    'terminal': '终端'
                 };
                 if (tab.textContent === tabTexts[tabName]) {
                     tab.classList.add('active');
@@ -2370,6 +2437,170 @@
             .catch(error => {
                 // 静默处理CSV加载错误
             });
+
+        // 终端相关变量
+        let terminal = null;
+        let terminalFitAddon = null;
+        let terminalInitialized = false;
+
+        // 初始化终端
+        function initTerminal() {
+            if (terminalInitialized) {
+                console.log('终端已初始化');
+                return;
+            }
+
+            const terminalElement = document.getElementById('terminal');
+            if (!terminalElement) {
+                console.error('找不到终端元素');
+                return;
+            }
+
+            // 确保 socket 已连接
+            if (!socket || !socket.connected) {
+                console.log('等待 Socket 连接...');
+                socket.once('connect', () => {
+                    console.log('Socket 已连接，初始化终端');
+                    initTerminal();
+                });
+                return;
+            }
+
+            // 创建终端实例
+            terminal = new Terminal({
+                cursorBlink: true,
+                theme: {
+                    background: '#1e1e1e',
+                    foreground: '#d4d4d4',
+                    cursor: '#aeafad',
+                    selection: '#264f78',
+                    black: '#000000',
+                    red: '#cd3131',
+                    green: '#0dbc79',
+                    yellow: '#e5e510',
+                    blue: '#2472c8',
+                    magenta: '#bc3fbc',
+                    cyan: '#11a8cd',
+                    white: '#e5e5e5',
+                    brightBlack: '#666666',
+                    brightRed: '#f14c4c',
+                    brightGreen: '#23d18b',
+                    brightYellow: '#f5f543',
+                    brightBlue: '#3b8eea',
+                    brightMagenta: '#d670d6',
+                    brightCyan: '#29b8db',
+                    brightWhite: '#e5e5e5'
+                },
+                fontSize: 14,
+                fontFamily: 'Consolas, "Courier New", monospace'
+            });
+
+            // 添加 fit addon
+            if (typeof FitAddon !== 'undefined') {
+                terminalFitAddon = new FitAddon.FitAddon();
+            } else {
+                // 如果 FitAddon 不可用，使用备用方案
+                terminalFitAddon = { fit: function() {} };
+            }
+            if (terminalFitAddon && typeof terminalFitAddon.fit === 'function') {
+                terminal.loadAddon(terminalFitAddon);
+            }
+
+            // 打开终端
+            terminal.open(terminalElement);
+
+            // 调整大小
+            terminalFitAddon.fit();
+
+            // 监听窗口大小变化
+            window.addEventListener('resize', () => {
+                if (terminal && terminalFitAddon) {
+                    terminalFitAddon.fit();
+                }
+            });
+
+            // 处理终端输入
+            terminal.onData((data) => {
+                socket.emit('terminal_input', { data: data });
+            });
+
+            // 监听终端输出
+            socket.on('terminal_output', (data) => {
+                if (terminal && data && data.output) {
+                    try {
+                        terminal.write(data.output);
+                    } catch (e) {
+                        console.error('终端写入错误:', e);
+                    }
+                }
+            });
+
+            // 发送终端大小变化
+            terminal.onResize((size) => {
+                socket.emit('terminal_resize', {
+                    cols: size.cols,
+                    rows: size.rows
+                });
+            });
+
+            // 请求启动终端（确保 socket 已连接）
+            if (socket.connected) {
+                socket.emit('terminal_start');
+                console.log('已发送 terminal_start 事件');
+            } else {
+                socket.on('connect', () => {
+                    socket.emit('terminal_start');
+                    console.log('Socket 连接后发送 terminal_start 事件');
+                });
+            }
+
+            terminalInitialized = true;
+        }
+
+        // 清空终端
+        function clearTerminal() {
+            if (terminal) {
+                terminal.clear();
+            }
+        }
+
+        // 重启终端
+        function restartTerminal() {
+            if (terminal) {
+                terminal.dispose();
+                terminal = null;
+                terminalFitAddon = null;
+                terminalInitialized = false;
+            }
+            socket.emit('terminal_stop');
+            setTimeout(() => {
+                initTerminal();
+            }, 100);
+        }
+
+        // 标签页切换时初始化终端
+        const originalSwitchTab = window.switchTab;
+        window.switchTab = function(tabName) {
+            originalSwitchTab(tabName);
+            if (tabName === 'terminal') {
+                if (!terminalInitialized) {
+                    // 等待 DOM 更新
+                    setTimeout(() => {
+                        const terminalElement = document.getElementById('terminal');
+                        if (terminalElement) {
+                            initTerminal();
+                        }
+                    }, 100);
+                } else if (terminal) {
+                    // 如果终端已初始化，调整大小
+                    setTimeout(() => {
+                        if (terminalFitAddon && typeof terminalFitAddon.fit === 'function') {
+                            terminalFitAddon.fit();
+                        }
+                    }, 100);
+                }
+            }
+        };
 
         // 设置相关函数
         function openSettings() {
